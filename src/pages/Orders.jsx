@@ -466,28 +466,47 @@ const Orders = () => {
       const collectors = [];
       const seen = new Set();
 
-      // Fetch Transaction History (Manual Collectors)
-      try {
-        const { data } = await axios.get('/cash');
-        if (Array.isArray(data)) {
-          data.forEach(t => {
-            if (!t.name) return;
-            const key = `trans-${t.name}-${t.phone || ''}`;
-            if (!seen.has(key)) {
-              seen.add(key);
-              collectors.push({
-                _id: t._id,
-                name: t.name,
-                phone: t.phone,
-                email: t.email || t.phone,
-                type: t.type,
-                isTransactionRef: true
-              });
-            }
-          });
-        }
-      } catch (err) {
-        console.warn('Could not fetch manual collectors:', err);
+      const [ccRes, cashRes] = await Promise.allSettled([
+        axios.get('/cashcollectors', { skipCache: true }),
+        axios.get('/cash', { skipCache: true })
+      ]);
+
+      if (ccRes.status === 'fulfilled' && Array.isArray(ccRes.value.data)) {
+        ccRes.value.data.forEach(c => {
+          if (!c.name) return;
+          const idKey = String(c._id);
+          if (!seen.has(idKey)) {
+            seen.add(idKey);
+            collectors.push({
+              _id: c._id,
+              name: c.name,
+              phone: c.phone,
+              email: c.email || c.phone,
+              type: c.type || 'Cash Collector',
+              role: 'cash_collector'
+            });
+          }
+        });
+      }
+
+      if (cashRes.status === 'fulfilled' && Array.isArray(cashRes.value.data)) {
+        cashRes.value.data.forEach(t => {
+          if (!t.name) return;
+          const idKey = String(t._id);
+          const nameKey = `trans-${t.name}-${t.phone || ''}`;
+          if (!seen.has(idKey) && !seen.has(nameKey)) {
+            seen.add(idKey);
+            seen.add(nameKey);
+            collectors.push({
+              _id: t._id,
+              name: t.name,
+              phone: t.phone,
+              email: t.email || t.phone,
+              type: t.type,
+              isTransactionRef: true
+            });
+          }
+        });
       }
 
       setCashCollectors(collectors);
@@ -3180,7 +3199,7 @@ const Orders = () => {
                         </div>
                       )}
 
-                      {!isDriver && order.orderStatus !== 'Cancelled' && order.paymentStatus !== 'Completed' && (
+                      {!isDriver && order.orderStatus !== 'Cancelled' && (
                         <button
                           onClick={() => { setSelectedOrderId(order._id); setShowCashModal(true); }}
                           className="btn-primary"
