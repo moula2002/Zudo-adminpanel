@@ -130,6 +130,7 @@ const Orders = () => {
   const [activeType, setActiveType] = useState(user.targetSegment && user.targetSegment !== 'Both' ? user.targetSegment : 'All');
   const [cashStats, setCashStats] = useState({ b2b: 0, b2c: 0 });
   const [cashCollectors, setCashCollectors] = useState([]);
+  const [selectedCashCollectorForDispatch, setSelectedCashCollectorForDispatch] = useState('');
   const [dateFilter, setDateFilter] = useState('');
   const [viewingOrder, setViewingOrder] = useState(null);
   const [viewingOrderLoading, setViewingOrderLoading] = useState(false);
@@ -3176,15 +3177,17 @@ const Orders = () => {
                               </button>
                             )}
                           </div>
-
-                          <button
-                            onClick={() => { setSelectedOrderId(order._id); setShowCashModal(true); }}
-                            className="btn-primary"
-                            style={{ width: '100%', padding: '10px', background: order.cashPersonId ? 'rgba(16, 185, 129, 0.1)' : 'var(--primary)', color: order.cashPersonId ? '#10b981' : 'white' }}
-                          >
-                            <IndianRupee size={14} /> {order.cashPersonId ? `Cash: ${order.cashPersonId.name}` : 'Assign Cash Collector'}
-                          </button>
                         </div>
+                      )}
+
+                      {!isDriver && order.orderStatus !== 'Cancelled' && order.paymentStatus !== 'Completed' && (
+                        <button
+                          onClick={() => { setSelectedOrderId(order._id); setShowCashModal(true); }}
+                          className="btn-primary"
+                          style={{ width: '100%', padding: '10px', background: order.cashPersonId ? 'rgba(16, 185, 129, 0.1)' : 'var(--primary)', color: order.cashPersonId ? '#10b981' : 'white' }}
+                        >
+                          <IndianRupee size={14} /> {order.cashPersonId ? `Cash: ${order.cashPersonId.name}` : 'Assign Cash Collector'}
+                        </button>
                       )}
 
                       {order.orderStatus === 'Delivered' && order.paymentMethod === 'COD' && order.paymentStatus !== 'Completed' && (
@@ -3289,7 +3292,25 @@ const Orders = () => {
           <div className="glass-card" style={{ width: '100%', maxWidth: '400px', borderRadius: '32px' }}>
             <div style={{ padding: '24px 32px', borderBottom: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ fontSize: '20px', fontWeight: 800 }}>Dispatch Hub</h3>
-              <button onClick={() => setShowDriverModal(false)} style={{ background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}><XCircle size={24} /></button>
+              <button onClick={() => { setShowDriverModal(false); setSelectedCashCollectorForDispatch(''); }} style={{ background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}><XCircle size={24} /></button>
+            </div>
+            <div style={{ padding: '16px 24px 0' }}>
+              <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', display: 'block', marginBottom: '6px' }}>
+                Assign Cash Collector (Optional — Delivery Time)
+              </label>
+              <select
+                className="input-field"
+                style={{ width: '100%', height: '38px', fontSize: '12.5px' }}
+                value={selectedCashCollectorForDispatch}
+                onChange={(e) => setSelectedCashCollectorForDispatch(e.target.value)}
+              >
+                <option value="">-- Driver collects / Keep existing --</option>
+                {cashCollectors.map(c => (
+                  <option key={c._id} value={c._id}>
+                    {c.name} ({c.isDriver ? 'Driver' : c.role ? c.role.replace('_', ' ').toUpperCase() : 'Cash Collector'}) {c.phone ? `• ${c.phone}` : ''}
+                  </option>
+                ))}
+              </select>
             </div>
             <div style={{ padding: '24px', maxHeight: '400px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {drivers.map(driver => (
@@ -3301,8 +3322,12 @@ const Orders = () => {
                         await axios.put(`/orders/${selectedOrderId}/assign-return-driver`, { driverId: driver._id });
                       } else {
                         await axios.put(`/orders/${selectedOrderId}/ship`, { driverId: driver._id, outForDelivery: true });
+                        if (selectedCashCollectorForDispatch) {
+                          await axios.put(`/orders/${selectedOrderId}/assign-cash`, { cashPersonId: selectedCashCollectorForDispatch });
+                        }
                       }
                       setShowDriverModal(false);
+                      setSelectedCashCollectorForDispatch('');
                       fetchOrders();
                     } catch (error) {
                       toast.error('Failed to assign driver');
