@@ -148,12 +148,12 @@ const Products = () => {
       }
     }
 
-    // Retrieve original seller-entered Base Price (preferring sellerPricePerBaseUnit, then sellerUnitPrice)
+    // Retrieve Seller Base Price (prioritize exact sellerUnitPrice from DB, then sellerPricePerBaseUnit)
     let sellerBasePrice = 0;
-    if (product.sellerPricePerBaseUnit !== undefined && product.sellerPricePerBaseUnit !== null && Number(product.sellerPricePerBaseUnit) > 0) {
-      sellerBasePrice = Number(product.sellerPricePerBaseUnit);
-    } else if (product.sellerUnitPrice !== undefined && product.sellerUnitPrice !== null && Number(product.sellerUnitPrice) > 0) {
+    if (product.sellerUnitPrice !== undefined && product.sellerUnitPrice !== null && Number(product.sellerUnitPrice) > 0) {
       sellerBasePrice = Number(product.sellerUnitPrice);
+    } else if (product.sellerPricePerBaseUnit !== undefined && product.sellerPricePerBaseUnit !== null && Number(product.sellerPricePerBaseUnit) > 0) {
+      sellerBasePrice = Number(product.sellerPricePerBaseUnit);
     } else if (Array.isArray(product.b2b) && product.b2b.length > 0 && product.b2b[0].sellerPricePerBaseUnit > 0) {
       sellerBasePrice = Number(product.b2b[0].sellerPricePerBaseUnit);
     } else if (unitSize > 1 && (product.priceBasis === 'per_package' || product.isPackagePrice)) {
