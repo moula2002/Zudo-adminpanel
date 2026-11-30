@@ -132,24 +132,28 @@ const Products = () => {
       ? Number(product.sellerPricePerProductUnit)
       : (product.sellerPrice !== undefined && product.sellerPrice !== null && Number(product.sellerPrice) > 0
           ? Number(product.sellerPrice)
-          : (product.sellerPricePerBaseUnit !== undefined && product.sellerPricePerBaseUnit !== null && Number(product.sellerPricePerBaseUnit) > 0
-              ? Number(product.sellerPricePerBaseUnit)
-              : Number(product.price || 0)));
+          : (product.sellerUnitPrice !== undefined && product.sellerUnitPrice !== null && Number(product.sellerUnitPrice) > 0
+              ? Number(product.sellerUnitPrice)
+              : (product.sellerPricePerBaseUnit !== undefined && product.sellerPricePerBaseUnit !== null && Number(product.sellerPricePerBaseUnit) > 0
+                  ? Number(product.sellerPricePerBaseUnit)
+                  : Number(product.price || 0))));
 
     // Fallback to B2B price or variant price if 0
     if (rawSellerPrice <= 0) {
       if (product.sellerB2bPrice > 0) rawSellerPrice = Number(product.sellerB2bPrice);
       else if (product.b2bPrice > 0) rawSellerPrice = Number(product.b2bPrice);
       else if (product.b2b && product.b2b.length > 0) {
-        const fvPrice = Number(product.b2b[0].sellerPricePerProductUnit || product.b2b[0].sellerPrice || product.b2b[0].price);
+        const fvPrice = Number(product.b2b[0].sellerPricePerProductUnit || product.b2b[0].sellerPrice || product.b2b[0].sellerUnitPrice || product.b2b[0].price);
         if (fvPrice > 0) rawSellerPrice = fvPrice;
       }
     }
 
-    // Retrieve original seller-entered Base Price (e.g. ₹100 / LTR)
+    // Retrieve original seller-entered Base Price (preferring sellerPricePerBaseUnit, then sellerUnitPrice)
     let sellerBasePrice = 0;
     if (product.sellerPricePerBaseUnit !== undefined && product.sellerPricePerBaseUnit !== null && Number(product.sellerPricePerBaseUnit) > 0) {
       sellerBasePrice = Number(product.sellerPricePerBaseUnit);
+    } else if (product.sellerUnitPrice !== undefined && product.sellerUnitPrice !== null && Number(product.sellerUnitPrice) > 0) {
+      sellerBasePrice = Number(product.sellerUnitPrice);
     } else if (Array.isArray(product.b2b) && product.b2b.length > 0 && product.b2b[0].sellerPricePerBaseUnit > 0) {
       sellerBasePrice = Number(product.b2b[0].sellerPricePerBaseUnit);
     } else if (unitSize > 1 && (product.priceBasis === 'per_package' || product.isPackagePrice)) {
