@@ -255,8 +255,10 @@ const Products = () => {
     const isCompatible = product.isCompatible !== false;
     const validationMessage = product.validationMessage || null;
 
-    // Section 6: Available Stock & Total Stock Commission & Valuation
-    const stock = getLowestStock(product);
+    // Section 6: Available Stock & Total Stock Commission & Valuation (prefer main product.stock from DB)
+    const stock = (product.stock !== undefined && product.stock !== null && (Number(product.stock) > 0 || product.stockStatus === 'Out of Stock'))
+      ? Number(product.stock)
+      : getLowestStock(product);
     const totalStockWeight = Math.round(unitSize * Math.max(0, stock) * 100) / 100;
     const totalStockCommission = Math.round(commissionPerProductUnit * Math.max(0, stock) * 100) / 100;
     const totalSellerStockValue = Math.round(sellerPricePerProductUnit * Math.max(0, stock) * 100) / 100;
