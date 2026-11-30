@@ -22,6 +22,7 @@ import {
   Wallet,
   Smartphone,
   CheckCircle,
+  AlertCircle,
   AlertTriangle,
   FileText,
   Download,
