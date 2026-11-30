@@ -20,7 +20,7 @@ const AddProduct = () => {
     subCategoryId: '',
     price: '0',
     b2bPrice: '0',
-    priceBasis: 'per_unit',
+    priceBasis: 'per_package',
     gstPercent: 0,
     moq: 1,
     unit: 'BAG',
@@ -110,7 +110,7 @@ const AddProduct = () => {
       data.append('packagingType', (formData.packagingType || formData.unit || 'BAG').trim().toUpperCase());
       data.append('measurementBasis', (formData.measurementBasis || formData.measurementUnit || 'KG').trim().toUpperCase());
       data.append('measurementUnit', (formData.measurementBasis || formData.measurementUnit || 'KG').trim().toUpperCase());
-      data.append('priceBasis', formData.priceBasis || 'per_unit');
+      data.append('priceBasis', formData.priceBasis || 'per_package');
       data.append('isPackagePrice', formData.priceBasis === 'per_package');
       data.append('unitSize', parseFloat(formData.unitSize) || 1);
 
@@ -130,7 +130,7 @@ const AddProduct = () => {
           const uSize = parseFloat(v.packetSizeVal || v.unitSize) || 1;
           const mUnit = (v.packetSizeUnit || v.measurementBasis || formData.measurementBasis || formData.measurementUnit || 'KG').toUpperCase();
           const pType = (v.packagingType || formData.packagingType || formData.unit || 'BAG').toUpperCase();
-          const vPriceBasis = v.priceBasis || formData.priceBasis || 'per_unit';
+          const vPriceBasis = v.priceBasis || formData.priceBasis || 'per_package';
           const isPkg = vPriceBasis === 'per_package';
           const pkgPrice = isPkg ? rawPrice : Math.round(rawPrice * uSize * 100) / 100;
           const basePrice = isPkg ? (uSize > 0 ? Math.round((rawPrice / uSize) * 100) / 100 : rawPrice) : rawPrice;

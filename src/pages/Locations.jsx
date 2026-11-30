@@ -203,206 +203,206 @@ const Locations = () => {
             </div>
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
               <div style={{ padding: '32px', display: 'flex', flexDirection: 'column', gap: '20px', overflowY: 'auto' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
-                <div>
-                  <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-dim)', marginBottom: '8px', display: 'block' }}>State</label>
-                  {!isCustomState ? (
-                    <select
-                      className="input-field"
-                      required
-                      value={formData.state}
-                      onChange={e => {
-                        if (e.target.value === 'custom') {
-                          setIsCustomState(true);
-                          setFormData({ ...formData, state: '', city: '', pincode: '' });
-                          setIsCustomCity(true);
-                        } else {
-                          setFormData({ ...formData, state: e.target.value, city: '', pincode: '' });
-                          setIsCustomCity(false);
-                        }
-                      }}
-                    >
-                      <option value="">Select State</option>
-                      {Object.keys(locationData).sort().map(state => (
-                        <option key={state} value={state}>{state}</option>
-                      ))}
-                      <option value="custom">+ Custom State</option>
-                    </select>
-                  ) : (
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      <input 
-                        type="text" 
-                        placeholder="Enter custom state" 
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
+                  <div>
+                    <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-dim)', marginBottom: '8px', display: 'block' }}>State</label>
+                    {!isCustomState ? (
+                      <select
                         className="input-field"
                         required
                         value={formData.state}
-                        onChange={e => setFormData({ ...formData, state: e.target.value })}
-                      />
-                      <button type="button" onClick={() => { setIsCustomState(false); setIsCustomCity(false); setFormData({ ...formData, state: '', city: '', pincode: '' }); }} className="btn-secondary" style={{ padding: '0 12px', borderRadius: '12px' }}><X size={16} /></button>
-                    </div>
-                  )}
-                </div>
-                <div>
-                  <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-dim)', marginBottom: '8px', display: 'block' }}>City</label>
-                  {!isCustomCity ? (
-                    <select
-                      className="input-field"
-                      required
-                      disabled={!formData.state && !isCustomState}
-                      value={formData.city}
-                      onChange={e => {
-                        if (e.target.value === 'custom') {
-                          setIsCustomCity(true);
-                          setFormData({ ...formData, city: '', pincode: '' });
-                        } else {
-                          setFormData({ ...formData, city: e.target.value, pincode: '' });
-                        }
-                      }}
-                    >
-                      <option value="">Select City</option>
-                      {formData.state && locationData[formData.state] && Object.keys(locationData[formData.state]).sort().map(city => (
-                        <option key={city} value={city}>{city}</option>
-                      ))}
-                      <option value="custom">+ Custom City</option>
-                    </select>
-                  ) : (
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      <input 
-                        type="text" 
-                        placeholder="Enter custom city" 
-                        className="input-field"
-                        required
-                        value={formData.city}
-                        onChange={e => setFormData({ ...formData, city: e.target.value })}
-                      />
-                      {!isCustomState && (
-                        <button type="button" onClick={() => { setIsCustomCity(false); setFormData({ ...formData, city: '', pincode: '' }); }} className="btn-secondary" style={{ padding: '0 12px', borderRadius: '12px' }}><X size={16} /></button>
-                      )}
-                    </div>
-                  )}
-                </div>
-                <div style={{ gridColumn: '1/-1' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                    <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-dim)', margin: 0 }}>Select Pincodes</label>
-                    {formData.city && (
-                      <button
-                        type="button"
-                        onClick={handleSelectAllPincodes}
-                        style={{ background: 'none', border: 'none', color: 'var(--primary)', fontSize: '11px', fontWeight: 700, cursor: 'pointer', padding: 0 }}
+                        onChange={e => {
+                          if (e.target.value === 'custom') {
+                            setIsCustomState(true);
+                            setFormData({ ...formData, state: '', city: '', pincode: '' });
+                            setIsCustomCity(true);
+                          } else {
+                            setFormData({ ...formData, state: e.target.value, city: '', pincode: '' });
+                            setIsCustomCity(false);
+                          }
+                        }}
                       >
-                        {formData.pincode && formData.pincode.split(',').filter(p => p.trim()).length === (locationData[formData.state][formData.city] || []).length ? 'Deselect All' : 'Select All'}
-                      </button>
+                        <option value="">Select State</option>
+                        {Object.keys(locationData).sort().map(state => (
+                          <option key={state} value={state}>{state}</option>
+                        ))}
+                        <option value="custom">+ Custom State</option>
+                      </select>
+                    ) : (
+                      <div style={{ display: 'flex', gap: '8px' }}>
+                        <input
+                          type="text"
+                          placeholder="Enter custom state"
+                          className="input-field"
+                          required
+                          value={formData.state}
+                          onChange={e => setFormData({ ...formData, state: e.target.value })}
+                        />
+                        <button type="button" onClick={() => { setIsCustomState(false); setIsCustomCity(false); setFormData({ ...formData, state: '', city: '', pincode: '' }); }} className="btn-secondary" style={{ padding: '0 12px', borderRadius: '12px' }}><X size={16} /></button>
+                      </div>
                     )}
                   </div>
-
-                  {formData.city ? (
-                    <div className="glass-card" style={{ padding: '16px', borderRadius: '16px', background: 'var(--card-bg)' }}>
-                      <input
-                        type="text"
-                        placeholder="Search pincodes..."
+                  <div>
+                    <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-dim)', marginBottom: '8px', display: 'block' }}>City</label>
+                    {!isCustomCity ? (
+                      <select
                         className="input-field"
-                        style={{ marginBottom: '12px', padding: '8px 12px', fontSize: '13px' }}
-                        value={pinSearch}
-                        onChange={e => setPinSearch(e.target.value)}
-                      />
-                      <div style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))',
-                        gap: '10px',
-                        maxHeight: '180px',
-                        overflowY: 'auto',
-                        padding: '4px',
-                        marginBottom: '16px'
-                      }}>
-                        {(locationData[formData.state][formData.city] || [])
-                          .filter(pin => pin.includes(pinSearch))
-                          .map(pin => {
-                            const isSelected = formData.pincode ? formData.pincode.split(',').map(p => p.trim()).includes(pin) : false;
-                            return (
-                              <div
-                                key={pin}
-                                onClick={() => handlePincodeToggle(pin)}
-                                style={{
-                                  display: 'flex', alignItems: 'center', gap: '8px', padding: '8px',
-                                  borderRadius: '8px', background: isSelected ? 'rgba(99, 102, 241, 0.1)' : 'transparent',
-                                  cursor: 'pointer', border: `1px solid ${isSelected ? 'rgba(99, 102, 241, 0.3)' : 'rgba(255,255,255,0.05)'}`
-                                }}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={isSelected}
-                                  readOnly
-                                  style={{ cursor: 'pointer' }}
-                                />
-                                <span style={{ fontSize: '13px', color: isSelected ? 'var(--text-main)' : 'var(--text-dim)' }}>{pin}</span>
-                              </div>
-                            );
-                          })}
+                        required
+                        disabled={!formData.state && !isCustomState}
+                        value={formData.city}
+                        onChange={e => {
+                          if (e.target.value === 'custom') {
+                            setIsCustomCity(true);
+                            setFormData({ ...formData, city: '', pincode: '' });
+                          } else {
+                            setFormData({ ...formData, city: e.target.value, pincode: '' });
+                          }
+                        }}
+                      >
+                        <option value="">Select City</option>
+                        {formData.state && locationData[formData.state] && Object.keys(locationData[formData.state]).sort().map(city => (
+                          <option key={city} value={city}>{city}</option>
+                        ))}
+                        <option value="custom">+ Custom City</option>
+                      </select>
+                    ) : (
+                      <div style={{ display: 'flex', gap: '8px' }}>
+                        <input
+                          type="text"
+                          placeholder="Enter custom city"
+                          className="input-field"
+                          required
+                          value={formData.city}
+                          onChange={e => setFormData({ ...formData, city: e.target.value })}
+                        />
+                        {!isCustomState && (
+                          <button type="button" onClick={() => { setIsCustomCity(false); setFormData({ ...formData, city: '', pincode: '' }); }} className="btn-secondary" style={{ padding: '0 12px', borderRadius: '12px' }}><X size={16} /></button>
+                        )}
                       </div>
+                    )}
+                  </div>
+                  <div style={{ gridColumn: '1/-1' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                      <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-dim)', margin: 0 }}>Select Pincodes</label>
+                      {formData.city && (
+                        <button
+                          type="button"
+                          onClick={handleSelectAllPincodes}
+                          style={{ background: 'none', border: 'none', color: 'var(--primary)', fontSize: '11px', fontWeight: 700, cursor: 'pointer', padding: 0 }}
+                        >
+                          {formData.pincode && formData.pincode.split(',').filter(p => p.trim()).length === (locationData[formData.state][formData.city] || []).length ? 'Deselect All' : 'Select All'}
+                        </button>
+                      )}
+                    </div>
 
-                      {/* Manual Add Pincode Option */}
-                      <div style={{
-                        paddingTop: '16px',
-                        borderTop: '1px solid var(--glass-border)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '8px'
-                      }}>
-                        <label style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-dim)' }}>Add custom pincode manually</label>
-                        <div style={{ display: 'flex', gap: '8px' }}>
-                          <input
-                            type="text"
-                            placeholder="e.g. 560099"
-                            className="input-field"
-                            style={{ flex: 1, padding: '8px 12px', fontSize: '13px', margin: 0 }}
-                            value={manualPincode}
-                            onChange={e => setManualPincode(e.target.value)}
-                            onKeyDown={e => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault();
-                                handleManualAdd();
-                              }
-                            }}
-                          />
-                          <button
-                            type="button"
-                            onClick={handleManualAdd}
-                            className="btn-primary"
-                            style={{
-                              padding: '8px 16px',
-                              fontSize: '12px',
-                              fontWeight: 700,
-                              borderRadius: '12px',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '4px',
-                              cursor: 'pointer'
-                            }}
-                          >
-                            <Plus size={14} />
-                            <span>Add</span>
-                          </button>
+                    {formData.city ? (
+                      <div className="glass-card" style={{ padding: '16px', borderRadius: '16px', background: 'var(--card-bg)' }}>
+                        <input
+                          type="text"
+                          placeholder="Search pincodes..."
+                          className="input-field"
+                          style={{ marginBottom: '12px', padding: '8px 12px', fontSize: '13px' }}
+                          value={pinSearch}
+                          onChange={e => setPinSearch(e.target.value)}
+                        />
+                        <div style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))',
+                          gap: '10px',
+                          maxHeight: '180px',
+                          overflowY: 'auto',
+                          padding: '4px',
+                          marginBottom: '16px'
+                        }}>
+                          {(locationData[formData.state][formData.city] || [])
+                            .filter(pin => pin.includes(pinSearch))
+                            .map(pin => {
+                              const isSelected = formData.pincode ? formData.pincode.split(',').map(p => p.trim()).includes(pin) : false;
+                              return (
+                                <div
+                                  key={pin}
+                                  onClick={() => handlePincodeToggle(pin)}
+                                  style={{
+                                    display: 'flex', alignItems: 'center', gap: '8px', padding: '8px',
+                                    borderRadius: '8px', background: isSelected ? 'rgba(99, 102, 241, 0.1)' : 'transparent',
+                                    cursor: 'pointer', border: `1px solid ${isSelected ? 'rgba(99, 102, 241, 0.3)' : 'rgba(255,255,255,0.05)'}`
+                                  }}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    readOnly
+                                    style={{ cursor: 'pointer' }}
+                                  />
+                                  <span style={{ fontSize: '13px', color: isSelected ? 'var(--text-main)' : 'var(--text-dim)' }}>{pin}</span>
+                                </div>
+                              );
+                            })}
+                        </div>
+
+                        {/* Manual Add Pincode Option */}
+                        <div style={{
+                          paddingTop: '16px',
+                          borderTop: '1px solid var(--glass-border)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '8px'
+                        }}>
+                          <label style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-dim)' }}>Add custom pincode manually</label>
+                          <div style={{ display: 'flex', gap: '8px' }}>
+                            <input
+                              type="text"
+                              placeholder="e.g. 560099"
+                              className="input-field"
+                              style={{ flex: 1, padding: '8px 12px', fontSize: '13px', margin: 0 }}
+                              value={manualPincode}
+                              onChange={e => setManualPincode(e.target.value)}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleManualAdd();
+                                }
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={handleManualAdd}
+                              className="btn-primary"
+                              style={{
+                                padding: '8px 16px',
+                                fontSize: '12px',
+                                fontWeight: 700,
+                                borderRadius: '12px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              <Plus size={14} />
+                              <span>Add</span>
+                            </button>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ) : (
-                    <div style={{ padding: '20px', textAlign: 'center', border: '1px dashed var(--glass-border)', borderRadius: '16px', color: 'var(--text-dim)', fontSize: '13px' }}>
-                      Select a city first to see pincodes
-                    </div>
-                  )}
+                    ) : (
+                      <div style={{ padding: '20px', textAlign: 'center', border: '1px dashed var(--glass-border)', borderRadius: '16px', color: 'var(--text-dim)', fontSize: '13px' }}>
+                        Select a city first to see pincodes
+                      </div>
+                    )}
 
-                  <div style={{ marginTop: '12px' }}>
-                    <label style={{ fontSize: '11px', color: 'var(--text-dim)', display: 'block', marginBottom: '4px' }}>Selected Summary (Manual editing allowed)</label>
-                    <input
-                      type="text"
-                      className="input-field"
-                      value={formData.pincode}
-                      onChange={e => setFormData({ ...formData, pincode: e.target.value })}
-                      placeholder="Selected pincodes will appear here..."
-                    />
+                    <div style={{ marginTop: '12px' }}>
+                      <label style={{ fontSize: '11px', color: 'var(--text-dim)', display: 'block', marginBottom: '4px' }}>Selected Summary (Manual editing allowed)</label>
+                      <input
+                        type="text"
+                        className="input-field"
+                        value={formData.pincode}
+                        onChange={e => setFormData({ ...formData, pincode: e.target.value })}
+                        placeholder="Selected pincodes will appear here..."
+                      />
+                    </div>
                   </div>
-                </div>
-              </div>              </div>
+                </div>              </div>
               <div style={{ display: 'flex', gap: '12px', padding: '20px 32px', borderTop: '1px solid var(--glass-border)', background: 'var(--card-bg)', flexShrink: 0 }}>
                 <button type="button" onClick={() => setShowForm(false)} className="btn-primary" style={{ flex: 1, background: 'var(--glass-bg)', color: 'var(--text-main)' }}>Cancel</button>
                 <button type="submit" disabled={loading} className="btn-primary" style={{ flex: 2 }}>
@@ -417,5 +417,6 @@ const Locations = () => {
     </div>
   );
 };
+
 
 export default Locations;
