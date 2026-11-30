@@ -845,8 +845,8 @@ const Orders = () => {
       return;
     }
     try {
-      const res = await axios.post(`/orders/${orderId}/verify-delivery-otp`, { otp: cleanOtp, isCash: true });
-      toast.success(res.data?.message || 'Payment & Delivery Verified Successfully!');
+      const res = await axios.post(`/orders/${orderId}/verify-delivery-otp`, { otp: cleanOtp });
+      toast.success(res.data?.message || 'Delivery Verified! Payment stays Pending until Cash Collector confirms collection.');
       setShowOtpModal(false);
       setOtp('');
       fetchOrders();
