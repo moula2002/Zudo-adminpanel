@@ -776,17 +776,36 @@ const Pickups = () => {
               </div>
 
               {selectedPickup.isReturnPickup && (
-                <div style={{ padding: '12px 14px', borderRadius: '14px', background: 'rgba(236, 72, 153, 0.08)', border: '1px solid rgba(236, 72, 153, 0.22)' }}>
-                  <div style={{ fontSize: '10px', fontWeight: 800, color: '#ec4899', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                    Return Customer Pickup OTP
+                <>
+                  <div style={{ padding: '12px 14px', borderRadius: '14px', background: 'rgba(236, 72, 153, 0.08)', border: '1px solid rgba(236, 72, 153, 0.22)' }}>
+                    <div style={{ fontSize: '10px', fontWeight: 800, color: '#ec4899', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                      Return Customer Pickup OTP
+                    </div>
+                    <div style={{ fontSize: '18px', fontWeight: 900, fontFamily: 'monospace', color: 'var(--text-main)', marginTop: '4px' }}>
+                      {selectedPickup.returnCustomerOtp || (['Out for Return', 'Returned', 'Partially Returned'].includes(selectedPickup.orderStatus) ? 'Verified' : 'Pending Driver')}
+                    </div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '2px' }}>
+                      Return driver verifies with customer
+                    </div>
                   </div>
-                  <div style={{ fontSize: '18px', fontWeight: 900, fontFamily: 'monospace', color: 'var(--text-main)', marginTop: '4px' }}>
-                    {selectedPickup.returnCustomerOtp || 'Pending Driver'}
-                  </div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '2px' }}>
-                    Return driver verifies with customer
-                  </div>
-                </div>
+                  {Array.isArray(selectedPickup.sellerReturnPickups) && selectedPickup.sellerReturnPickups.length > 0 && (
+                    <div style={{ padding: '12px 14px', borderRadius: '14px', background: 'rgba(99, 102, 241, 0.08)', border: '1px solid rgba(99, 102, 241, 0.22)' }}>
+                      <div style={{ fontSize: '10px', fontWeight: 800, color: '#6366f1', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                        Seller Return Handover Status
+                      </div>
+                      <div style={{ fontSize: '14px', fontWeight: 800, color: 'var(--text-main)', marginTop: '4px' }}>
+                        {selectedPickup.sellerReturnPickups.filter(sp => sp.status === 'Returned to Seller').length} / {selectedPickup.sellerReturnPickups.length} Handed Over to Seller
+                      </div>
+                      <div style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '2px' }}>
+                        {selectedPickup.sellerReturnPickups.every(sp => sp.status === 'Returned to Seller')
+                          ? 'All returned items handed over to seller'
+                          : ['Out for Return', 'Returned', 'Partially Returned'].includes(selectedPickup.orderStatus)
+                            ? 'Pending seller handover OTP verification'
+                            : 'Waiting for customer return pickup'}
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
