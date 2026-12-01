@@ -11,6 +11,7 @@ const Login = () => {
   const [locations, setLocations] = useState([]);
   const [selectedLocation, setSelectedLocation] = useState(null);
   const [fetchingLocations, setFetchingLocations] = useState(true);
+  const [locationError, setLocationError] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [segment, setSegment] = useState('Super Admin'); // Default to Super Admin
@@ -21,8 +22,10 @@ const Login = () => {
   }, []);
 
   const fetchLocations = async () => {
+    setFetchingLocations(true);
+    setLocationError('');
     try {
-      const { data } = await api.get('/locations/active', { skipCache: true });
+      const { data } = await api.get('/locations/active', { skipCache: true, timeout: 10000 });
       if (Array.isArray(data)) {
         setLocations(data);
       } else {
@@ -31,6 +34,7 @@ const Login = () => {
       }
     } catch (err) {
       console.error('Failed to fetch locations', err);
+      setLocationError('Unable to reach server to load branches. Please check server status and retry.');
     } finally {
       setFetchingLocations(false);
     }
@@ -346,9 +350,29 @@ const Login = () => {
                           (loc.city || '').toLowerCase().includes(searchQuery.toLowerCase()) || 
                           (loc.state || '').toLowerCase().includes(searchQuery.toLowerCase())
                         ).length === 0 && (
-                          <div style={{ padding: '30px 10px', textAlign: 'center' }}>
-                            <MapPin size={20} style={{ color: 'rgba(255, 255, 255, 0.05)', marginBottom: '6px' }} />
-                            <p style={{ color: 'var(--text-dim)', fontSize: '12px' }}>No branches found in this zone</p>
+                          <div style={{ padding: '24px 10px', textAlign: 'center' }}>
+                            <MapPin size={20} style={{ color: 'rgba(255, 255, 255, 0.15)', marginBottom: '6px' }} />
+                            <p style={{ color: locationError ? '#ef4444' : 'var(--text-dim)', fontSize: '12px', marginBottom: locationError ? '10px' : 0 }}>
+                              {locationError || 'No branches found in this zone'}
+                            </p>
+                            {locationError && (
+                              <button
+                                type="button"
+                                onClick={fetchLocations}
+                                style={{
+                                  padding: '6px 14px',
+                                  borderRadius: '8px',
+                                  border: '1px solid rgba(99, 102, 241, 0.4)',
+                                  background: 'rgba(99, 102, 241, 0.15)',
+                                  color: '#818cf8',
+                                  fontSize: '12px',
+                                  fontWeight: 700,
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                Retry Loading Branches
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
