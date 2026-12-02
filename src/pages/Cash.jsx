@@ -53,6 +53,9 @@ const Cash = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [paymentMethodFilter, setPaymentMethodFilter] = useState('All');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [locationFilter, setLocationFilter] = useState('All');
   const [sortBy, setSortBy] = useState('newest');
   const [viewMode, setViewMode] = useState(() => (typeof window !== 'undefined' && window.innerWidth <= 768 ? 'cards' : 'table'));
@@ -91,6 +94,11 @@ const Cash = () => {
   });
   const [taskFilter, setTaskFilter] = useState('All');
   const [selectedDriverFilter, setSelectedDriverFilter] = useState('All');
+  const [taskSegmentFilter, setTaskSegmentFilter] = useState('All');
+  const [taskSearch, setTaskSearch] = useState('');
+  const [driverSearch, setDriverSearch] = useState('');
+  const [driverSegmentFilter, setDriverSegmentFilter] = useState('All');
+  const [driverCashMgmtFilter, setDriverCashMgmtFilter] = useState('All');
   const [historyModalTask, setHistoryModalTask] = useState(null);
 
   const [drivers, setDrivers] = useState([]);
@@ -488,6 +496,26 @@ const Cash = () => {
       });
     }
 
+    if (paymentMethodFilter !== 'All') {
+      result = result.filter(t => (t.paymentMethod || 'Cash').toLowerCase() === paymentMethodFilter.toLowerCase());
+    }
+
+    if (dateFrom) {
+      const fromTs = new Date(`${dateFrom}T00:00:00`).getTime();
+      result = result.filter(t => {
+        const ts = new Date(t.date || t.createdAt || 0).getTime();
+        return !Number.isNaN(ts) && ts >= fromTs;
+      });
+    }
+
+    if (dateTo) {
+      const toTs = new Date(`${dateTo}T23:59:59.999`).getTime();
+      result = result.filter(t => {
+        const ts = new Date(t.date || t.createdAt || 0).getTime();
+        return !Number.isNaN(ts) && ts <= toTs;
+      });
+    }
+
     if (searchTerm.trim()) {
       const term = searchTerm.toLowerCase().trim();
       result = result.filter(t => {
@@ -522,7 +550,50 @@ const Cash = () => {
     });
 
     return result;
-  }, [transactions, filterType, statusFilter, locationFilter, searchTerm, sortBy]);
+  }, [transactions, filterType, statusFilter, paymentMethodFilter, dateFrom, dateTo, locationFilter, searchTerm, sortBy]);
+
+  const filteredReconciliationTasks = useMemo(() => {
+    const query = taskSearch.trim().toLowerCase();
+    return (reconciliation.tasks || []).filter(t => {
+      if (selectedDriverFilter !== 'All' && String(t.assignedCollectorId) !== selectedDriverFilter) return false;
+      if (taskSegmentFilter !== 'All' && (t.customerSegment || '').toUpperCase() !== taskSegmentFilter) return false;
+      if (taskFilter === 'Failed / Cancelled') {
+        if (t.collectionStatus !== 'Failed' && t.collectionStatus !== 'Cancelled') return false;
+      } else if (taskFilter !== 'All' && t.collectionStatus !== taskFilter) {
+        return false;
+      }
+      if (query) {
+        const orderRef = String(t.orderRef || '').toLowerCase();
+        const customerName = String(t.customerName || '').toLowerCase();
+        const customerPhone = String(t.customerPhone || '').toLowerCase();
+        const collectorName = String(t.assignedCollectorName || '').toLowerCase();
+        if (!orderRef.includes(query) && !customerName.includes(query) && !customerPhone.includes(query) && !collectorName.includes(query)) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [reconciliation.tasks, selectedDriverFilter, taskSegmentFilter, taskFilter, taskSearch]);
+
+  const filteredWalletDrivers = useMemo(() => {
+    const query = driverSearch.trim().toLowerCase();
+    return drivers
+      .filter(d => (d.wallet || 0) > 0)
+      .filter(d => {
+        const seg = (d.type || '').toUpperCase() === 'B2B' ? 'B2B' : 'B2C';
+        if (driverSegmentFilter !== 'All' && seg !== driverSegmentFilter) return false;
+        if (driverCashMgmtFilter === 'Enabled' && !d.cashManagement) return false;
+        if (driverCashMgmtFilter === 'Disabled' && d.cashManagement) return false;
+        if (query) {
+          const name = String(d.name || '').toLowerCase();
+          const phone = String(d.phone || '').toLowerCase();
+          const vehicle = String(d.vehicleDetails || '').toLowerCase();
+          if (!name.includes(query) && !phone.includes(query) && !vehicle.includes(query)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => ((a.type || '').toUpperCase() === 'B2B' ? -1 : 1) - ((b.type || '').toUpperCase() === 'B2B' ? -1 : 1));
+  }, [drivers, driverSegmentFilter, driverCashMgmtFilter, driverSearch]);
 
   const exportTransactions = () => {
     if (filteredTransactions.length === 0) {
@@ -792,8 +863,43 @@ const Cash = () => {
 
         {/* Order-wise Collection History */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '10px' }}>
-          <h4 style={{ fontSize: '13px', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>Order-wise Collection History</h4>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <h4 style={{ fontSize: '13px', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>Order-wise Collection History</h4>
+            <span style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 600 }}>
+              ({filteredReconciliationTasks.length})
+            </span>
+          </div>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ position: 'relative', width: isMobile ? '100%' : '180px' }}>
+              <Search size={13} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-dim)' }} />
+              <input
+                type="text"
+                placeholder="Order #, customer, collector..."
+                value={taskSearch}
+                onChange={(e) => setTaskSearch(e.target.value)}
+                className="input-field"
+                style={{ height: '30px', fontSize: '11.5px', padding: '0 26px 0 28px', width: '100%', boxSizing: 'border-box' }}
+              />
+              {taskSearch && (
+                <button
+                  type="button"
+                  onClick={() => setTaskSearch('')}
+                  style={{ position: 'absolute', right: '6px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+            <select
+              className="input-field"
+              style={{ height: '30px', fontSize: '11.5px', padding: '0 10px', width: 'auto' }}
+              value={taskSegmentFilter}
+              onChange={(e) => setTaskSegmentFilter(e.target.value)}
+            >
+              <option value="All">All Segments</option>
+              <option value="B2B">B2B</option>
+              <option value="B2C">B2C</option>
+            </select>
             <select
               className="input-field"
               style={{ height: '30px', fontSize: '11.5px', padding: '0 10px', width: 'auto', minWidth: '170px' }}
@@ -820,6 +926,24 @@ const Cash = () => {
                 {tab}
               </button>
             ))}
+            {(selectedDriverFilter !== 'All' || taskFilter !== 'All' || taskSegmentFilter !== 'All' || taskSearch) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedDriverFilter('All');
+                  setTaskFilter('All');
+                  setTaskSegmentFilter('All');
+                  setTaskSearch('');
+                }}
+                style={{
+                  padding: '5px 10px', borderRadius: '8px', fontSize: '11.5px', fontWeight: 700,
+                  border: '1px solid var(--glass-border)', background: 'transparent',
+                  color: 'var(--text-dim)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px'
+                }}
+              >
+                <X size={12} /> Clear
+              </button>
+            )}
           </div>
         </div>
         <div style={{ overflowX: 'auto' }}>
@@ -837,13 +961,13 @@ const Cash = () => {
               </tr>
             </thead>
             <tbody>
-              {reconciliation.tasks
-                .filter(t => {
-                  if (selectedDriverFilter !== 'All' && String(t.assignedCollectorId) !== selectedDriverFilter) return false;
-                  if (taskFilter === 'All') return true;
-                  if (taskFilter === 'Failed / Cancelled') return t.collectionStatus === 'Failed' || t.collectionStatus === 'Cancelled';
-                  return t.collectionStatus === taskFilter;
-                })
+              {filteredReconciliationTasks.length === 0 ? (
+                <tr>
+                  <td colSpan="8" style={{ padding: '24px', textAlign: 'center', color: 'var(--text-dim)', fontSize: '12.5px' }}>
+                    No order-wise collection tasks match the selected filters.
+                  </td>
+                </tr>
+              ) : filteredReconciliationTasks
                 .slice(0, 25)
                 .map(t => (
                   <tr key={t._id} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
@@ -1022,14 +1146,73 @@ const Cash = () => {
 
       {/* Driver Wallet Balances Section */}
       <div className="glass-card" style={{ borderRadius: '24px', overflow: 'hidden' }}>
-        <div style={{ padding: '20px 24px', borderBottom: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+        <div style={{ padding: '20px 24px', borderBottom: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Smartphone size={18} style={{ color: 'var(--primary)' }} />
             <h3 style={{ fontSize: '17px', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>Driver Wallet Balances (B2B & B2C Cash in Hand)</h3>
+            <span style={{ fontSize: '12px', color: 'var(--text-dim)', fontWeight: 600 }}>
+              ({filteredWalletDrivers.length} active)
+            </span>
           </div>
-          <span style={{ fontSize: '12px', color: 'var(--text-dim)' }}>
-            {drivers.filter(d => (d.wallet || 0) > 0).length} active wallets
-          </span>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', width: isMobile ? '100%' : 'auto' }}>
+            <div style={{ position: 'relative', width: isMobile ? '100%' : '185px' }}>
+              <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-dim)' }} />
+              <input
+                type="text"
+                placeholder="Search driver, phone..."
+                value={driverSearch}
+                onChange={(e) => setDriverSearch(e.target.value)}
+                className="input-field"
+                style={{ padding: '7px 26px 7px 32px', minHeight: 'auto', fontSize: '12px', width: '100%', boxSizing: 'border-box' }}
+              />
+              {driverSearch && (
+                <button
+                  type="button"
+                  onClick={() => setDriverSearch('')}
+                  style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+            <select
+              value={driverSegmentFilter}
+              onChange={(e) => setDriverSegmentFilter(e.target.value)}
+              className="input-field"
+              style={{ padding: '7px 10px', minHeight: 'auto', fontSize: '12px', width: isMobile ? '100%' : 'auto' }}
+            >
+              <option value="All">All Segments</option>
+              <option value="B2B">B2B Logistics</option>
+              <option value="B2C">B2C Logistics</option>
+            </select>
+            <select
+              value={driverCashMgmtFilter}
+              onChange={(e) => setDriverCashMgmtFilter(e.target.value)}
+              className="input-field"
+              style={{ padding: '7px 10px', minHeight: 'auto', fontSize: '12px', width: isMobile ? '100%' : 'auto' }}
+            >
+              <option value="All">All Cash Mgmt</option>
+              <option value="Enabled">Cash Mgmt Enabled</option>
+              <option value="Disabled">Cash Mgmt Disabled</option>
+            </select>
+            {(driverSearch || driverSegmentFilter !== 'All' || driverCashMgmtFilter !== 'All') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDriverSearch('');
+                  setDriverSegmentFilter('All');
+                  setDriverCashMgmtFilter('All');
+                }}
+                style={{
+                  padding: '7px 10px', borderRadius: '10px', fontSize: '12px', fontWeight: 700,
+                  border: '1px solid var(--glass-border)', background: 'transparent',
+                  color: 'var(--text-dim)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px'
+                }}
+              >
+                <X size={12} /> Clear
+              </button>
+            )}
+          </div>
         </div>
         <div style={{ overflowX: 'auto' }} className="custom-scrollbar">
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '700px' }}>
@@ -1043,16 +1226,15 @@ const Cash = () => {
               </tr>
             </thead>
             <tbody>
-              {drivers.filter(d => (d.wallet || 0) > 0).length === 0 ? (
+              {filteredWalletDrivers.length === 0 ? (
                 <tr>
                   <td colSpan="5" style={{ padding: '40px', textAlign: 'center', color: 'var(--text-dim)', fontSize: '14px' }}>
-                    No pending driver cash in hand. All driver wallets settled!
+                    {(driverSearch || driverSegmentFilter !== 'All' || driverCashMgmtFilter !== 'All')
+                      ? 'No driver wallets match the selected filters.'
+                      : 'No pending driver cash in hand. All driver wallets settled!'}
                   </td>
                 </tr>
-              ) : drivers
-                .filter(d => (d.wallet || 0) > 0)
-                .sort((a, b) => ((a.type || '').toUpperCase() === 'B2B' ? -1 : 1) - ((b.type || '').toUpperCase() === 'B2B' ? -1 : 1))
-                .map(driver => {
+              ) : filteredWalletDrivers.map(driver => {
                   const isB2BDriver = (driver.type || '').toUpperCase() === 'B2B';
                   return (
                 <tr key={driver._id} style={{ borderBottom: '1px solid var(--glass-border)' }}>
@@ -1217,6 +1399,38 @@ const Cash = () => {
               <option value="Pending">Pending</option>
             </select>
 
+            {/* Payment Method Filter */}
+            <select
+              value={paymentMethodFilter}
+              onChange={e => setPaymentMethodFilter(e.target.value)}
+              className="input-field"
+              style={{ padding: '8px 12px', minHeight: 'auto', fontSize: '12.5px', width: isMobile ? '100%' : 'auto' }}
+            >
+              <option value="All">All Methods</option>
+              <option value="Cash">Cash</option>
+              <option value="UPI">UPI</option>
+              <option value="Bank Transfer">Bank Transfer</option>
+              <option value="Cheque">Cheque</option>
+            </select>
+
+            {/* Date Range Filter */}
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={e => setDateFrom(e.target.value)}
+              title="From Date"
+              className="input-field"
+              style={{ padding: '7px 10px', minHeight: 'auto', fontSize: '12px', width: isMobile ? '100%' : 'auto' }}
+            />
+            <input
+              type="date"
+              value={dateTo}
+              onChange={e => setDateTo(e.target.value)}
+              title="To Date"
+              className="input-field"
+              style={{ padding: '7px 10px', minHeight: 'auto', fontSize: '12px', width: isMobile ? '100%' : 'auto' }}
+            />
+
             {/* Sorting */}
             <select
               value={sortBy}
@@ -1260,6 +1474,28 @@ const Cash = () => {
                 </button>
               )}
             </div>
+
+            {(searchTerm || filterType !== 'All' || statusFilter !== 'All' || paymentMethodFilter !== 'All' || dateFrom || dateTo || sortBy !== 'newest') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchTerm('');
+                  setFilterType('All');
+                  setStatusFilter('All');
+                  setPaymentMethodFilter('All');
+                  setDateFrom('');
+                  setDateTo('');
+                  setSortBy('newest');
+                }}
+                style={{
+                  padding: '8px 12px', borderRadius: '10px', fontSize: '12px', fontWeight: 700,
+                  border: '1px solid var(--glass-border)', background: 'transparent',
+                  color: 'var(--text-dim)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px'
+                }}
+              >
+                <X size={13} /> Clear Filters
+              </button>
+            )}
           </div>
         </div>
 
@@ -1269,10 +1505,10 @@ const Cash = () => {
               <CreditCard size={36} style={{ opacity: 0.25 }} />
             </div>
             <h4 style={{ fontSize: '17px', fontWeight: 700, color: 'var(--text-main)', margin: '0 0 6px' }}>
-              {searchTerm || filterType !== 'All' || statusFilter !== 'All' || locationFilter !== 'All' ? 'No matching logs found' : 'No Transactions Yet'}
+              {searchTerm || filterType !== 'All' || statusFilter !== 'All' || paymentMethodFilter !== 'All' || dateFrom || dateTo || locationFilter !== 'All' ? 'No matching logs found' : 'No Transactions Yet'}
             </h4>
             <p style={{ color: 'var(--text-dim)', fontSize: '13px', maxWidth: '340px', margin: '0 auto' }}>
-              {searchTerm || filterType !== 'All' || statusFilter !== 'All' || locationFilter !== 'All' ? 'Try adjusting your search query or filter options.' : 'Manual cash receipts and driver settlements will automatically appear in this audit log.'}
+              {searchTerm || filterType !== 'All' || statusFilter !== 'All' || paymentMethodFilter !== 'All' || dateFrom || dateTo || locationFilter !== 'All' ? 'Try adjusting your search query or filter options.' : 'Manual cash receipts and driver settlements will automatically appear in this audit log.'}
             </p>
           </div>
         ) : viewMode === 'table' ? (
