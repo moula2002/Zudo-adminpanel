@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import api from '../utils/api';
+import api, { IMAGE_BASE_URL } from '../utils/api';
 import {
   Users, UserPlus, Key, Shield, Loader2, CheckCircle2,
-  AlertCircle, MapPin, Settings, Trash2, X, Lock, Phone, Download, ShoppingBag, Building2
+  AlertCircle, MapPin, Settings, Trash2, X, Lock, Phone, Download, ShoppingBag, Building2, Eye
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
@@ -22,6 +22,17 @@ const Sales = () => {
   const [repCustomers, setRepCustomers] = useState([]);
   const [repOrders, setRepOrders] = useState([]);
   const [loadingRepData, setLoadingRepData] = useState(false);
+  const [allSalesOrders, setAllSalesOrders] = useState([]);
+  const [loadingSalesOrders, setLoadingSalesOrders] = useState(false);
+  const [selectedSalesOrder, setSelectedSalesOrder] = useState(null);
+  const [orderFilters, setOrderFilters] = useState({
+    salesAssociateId: 'All',
+    customerName: '',
+    orderDate: '',
+    orderStatus: 'All',
+    paymentStatus: 'All',
+    deliveryStatus: 'All'
+  });
   const currentUser = JSON.parse(localStorage.getItem('zudo_admin_user') || '{}');
   const currentLocId = localStorage.getItem('zudo_admin_location') || currentUser.locationId || '';
 
@@ -108,6 +119,17 @@ const Sales = () => {
       } catch (err) {
         console.error('Failed to fetch locations:', err);
       }
+
+      // Fetch All Sales B2B Orders
+      setLoadingSalesOrders(true);
+      try {
+        const { data } = await api.get('/sales/b2b-orders', { skipCache: true });
+        setAllSalesOrders(data?.orders || []);
+      } catch (err) {
+        console.error('Failed to fetch sales orders:', err);
+      } finally {
+        setLoadingSalesOrders(false);
+      }
     } catch (err) {
       console.error('Final error in fetchData:', err);
     } finally {
@@ -116,6 +138,41 @@ const Sales = () => {
   };
 
 
+
+  const resolveProductImage = (item) => {
+    const raw = item?.image || item?.product?.imageUrl || item?.product?.image || item?.productId?.imageUrl || item?.productId?.image || '';
+    if (!raw) return 'https://placehold.co/64x64/6366f1/ffffff?text=Item';
+    if (String(raw).startsWith('http')) return raw;
+    return `${IMAGE_BASE_URL}${String(raw).startsWith('/') ? '' : '/'}${raw}`;
+  };
+
+  const filteredSalesOrders = allSalesOrders.filter((ord) => {
+    const execId = ord.salesExecutive?._id || ord.salesAssociateId || '';
+    if (orderFilters.salesAssociateId !== 'All' && String(execId) !== orderFilters.salesAssociateId) {
+      return false;
+    }
+    if (orderFilters.customerName.trim()) {
+      const q = orderFilters.customerName.trim().toLowerCase();
+      const cname = (ord.customerDetails?.name || ord.userId?.name || ord.shippingAddress?.name || '').toLowerCase();
+      const bname = (ord.customerDetails?.businessName || ord.userId?.businessName || '').toLowerCase();
+      if (!cname.includes(q) && !bname.includes(q)) return false;
+    }
+    if (orderFilters.orderDate) {
+      const ordDateStr = ord.createdAt ? new Date(ord.createdAt).toISOString().slice(0, 10) : '';
+      if (ordDateStr !== orderFilters.orderDate) return false;
+    }
+    if (orderFilters.orderStatus !== 'All' && ord.orderStatus !== orderFilters.orderStatus) {
+      return false;
+    }
+    if (orderFilters.paymentStatus !== 'All' && ord.paymentStatus !== orderFilters.paymentStatus) {
+      return false;
+    }
+    const delivStatus = ord.deliveryStatus || ord.orderStatus;
+    if (orderFilters.deliveryStatus !== 'All' && delivStatus !== orderFilters.deliveryStatus) {
+      return false;
+    }
+    return true;
+  });
 
   const openSalesRepDetails = async (salesAdmin) => {
     setSelectedSalesRep(salesAdmin);
@@ -376,6 +433,153 @@ const Sales = () => {
               ))}
             </tbody>
           </table>
+        </div>
+      </div>
+
+      {/* Sales Orders & Delivery Tracking Section */}
+      <div className="glass-card" style={{ borderRadius: '24px', overflow: 'hidden' }}>
+        <div style={{ padding: '24px', borderBottom: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <ShoppingBag size={20} style={{ color: 'var(--primary)' }} />
+            <div>
+              <h3 style={{ fontSize: '18px', fontWeight: 700, margin: 0 }}>Sales B2B Orders ({filteredSalesOrders.length})</h3>
+              <p style={{ fontSize: '12px', color: 'var(--text-dim)', margin: '2px 0 0' }}>Orders placed by Sales Executives (excluded from Seller Panels)</p>
+            </div>
+          </div>
+          <button
+            onClick={() => setOrderFilters({ salesAssociateId: 'All', customerName: '', orderDate: '', orderStatus: 'All', paymentStatus: 'All', deliveryStatus: 'All' })}
+            style={{ padding: '8px 14px', borderRadius: '10px', border: '1px solid var(--glass-border)', background: 'var(--glass-bg)', color: 'var(--text-main)', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
+          >
+            Reset Filters
+          </button>
+        </div>
+
+        {/* Filters */}
+        <div style={{ padding: '16px 24px', borderBottom: '1px solid var(--glass-border)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px', background: 'rgba(255,255,255,0.01)' }}>
+          <select
+            className="input-field"
+            value={orderFilters.salesAssociateId}
+            onChange={e => setOrderFilters({ ...orderFilters, salesAssociateId: e.target.value })}
+          >
+            <option value="All">All Sales Executives</option>
+            {admins.map(a => (
+              <option key={a._id} value={a._id}>{a.name}</option>
+            ))}
+          </select>
+          <input
+            type="text"
+            placeholder="Filter by Customer Name..."
+            className="input-field"
+            value={orderFilters.customerName}
+            onChange={e => setOrderFilters({ ...orderFilters, customerName: e.target.value })}
+          />
+          <input
+            type="date"
+            className="input-field"
+            value={orderFilters.orderDate}
+            onChange={e => setOrderFilters({ ...orderFilters, orderDate: e.target.value })}
+          />
+          <select
+            className="input-field"
+            value={orderFilters.orderStatus}
+            onChange={e => setOrderFilters({ ...orderFilters, orderStatus: e.target.value })}
+          >
+            <option value="All">All Order Statuses</option>
+            {['Pending', 'Packed', 'Picked Up', 'Out for Delivery', 'Delivered', 'Cancelled', 'Returned'].map(s => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+          <select
+            className="input-field"
+            value={orderFilters.paymentStatus}
+            onChange={e => setOrderFilters({ ...orderFilters, paymentStatus: e.target.value })}
+          >
+            <option value="All">All Payment Statuses</option>
+            {['Pending', 'Completed', 'Paid', 'Cancelled'].map(s => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+          <select
+            className="input-field"
+            value={orderFilters.deliveryStatus}
+            onChange={e => setOrderFilters({ ...orderFilters, deliveryStatus: e.target.value })}
+          >
+            <option value="All">All Delivery Statuses</option>
+            {['Pending', 'Packed', 'Picked Up', 'Out for Delivery', 'Delivered'].map(s => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+        </div>
+
+        <div style={{ overflowX: 'auto' }}>
+          {loadingSalesOrders ? (
+            <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-dim)' }}>
+              <Loader2 className="animate-spin inline mr-2" size={18} /> Loading Sales Orders...
+            </div>
+          ) : filteredSalesOrders.length === 0 ? (
+            <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-dim)', fontSize: '13px' }}>
+              No matching Sales Orders found.
+            </div>
+          ) : (
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ background: 'var(--card-bg)' }}>
+                  <th style={{ padding: '14px 20px', textAlign: 'left', color: 'var(--text-dim)', fontSize: '11px' }}>ORDER</th>
+                  <th style={{ padding: '14px 20px', textAlign: 'left', color: 'var(--text-dim)', fontSize: '11px' }}>SALES EXECUTIVE</th>
+                  <th style={{ padding: '14px 20px', textAlign: 'left', color: 'var(--text-dim)', fontSize: '11px' }}>CUSTOMER</th>
+                  <th style={{ padding: '14px 20px', textAlign: 'left', color: 'var(--text-dim)', fontSize: '11px' }}>ITEMS / TOTAL</th>
+                  <th style={{ padding: '14px 20px', textAlign: 'left', color: 'var(--text-dim)', fontSize: '11px' }}>PAYMENT</th>
+                  <th style={{ padding: '14px 20px', textAlign: 'left', color: 'var(--text-dim)', fontSize: '11px' }}>STATUS / DELIVERY</th>
+                  <th style={{ padding: '14px 20px', textAlign: 'right', color: 'var(--text-dim)', fontSize: '11px' }}>ACTION</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredSalesOrders.map(ord => {
+                  const cust = ord.customerDetails || {};
+                  const exec = ord.salesExecutive || admins.find(a => a._id === ord.salesAssociateId);
+                  const totalQty = ord.totalQuantity ?? (ord.items || []).reduce((s, i) => s + (Number(i.quantity) || 0), 0);
+                  const totalProds = ord.totalProducts ?? (ord.items || []).length;
+                  return (
+                    <tr key={ord._id} style={{ borderBottom: '1px solid var(--glass-border)' }}>
+                      <td style={{ padding: '14px 20px' }}>
+                        <div style={{ fontWeight: 700, fontSize: '13px' }}>{ord.orderRef || `#${String(ord._id).slice(-6).toUpperCase()}`}</div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-dim)' }}>{ord.createdAt ? new Date(ord.createdAt).toLocaleString('en-IN') : ''}</div>
+                      </td>
+                      <td style={{ padding: '14px 20px' }}>
+                        <div style={{ fontWeight: 600, fontSize: '13px' }}>{exec?.name || 'Sales Executive'}</div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-dim)' }}>{exec?.branchName || exec?.locationId?.city || 'Global'}</div>
+                      </td>
+                      <td style={{ padding: '14px 20px' }}>
+                        <div style={{ fontWeight: 600, fontSize: '13px' }}>{cust.businessName || cust.name || ord.shippingAddress?.name || 'Customer'}</div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-dim)' }}>{cust.name} • {cust.phone}</div>
+                      </td>
+                      <td style={{ padding: '14px 20px' }}>
+                        <div style={{ fontWeight: 700, fontSize: '13px', color: '#10b981' }}>₹{Number(ord.totalAmount || 0).toLocaleString('en-IN')}</div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-dim)' }}>{totalProds} product(s) • {totalQty} qty</div>
+                      </td>
+                      <td style={{ padding: '14px 20px' }}>
+                        <div style={{ fontSize: '12px', fontWeight: 700 }}>{ord.paymentMethod || 'COD'}</div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-dim)' }}>{ord.paymentStatus || 'Pending'}</div>
+                      </td>
+                      <td style={{ padding: '14px 20px' }}>
+                        <span style={{ padding: '4px 10px', borderRadius: '8px', fontSize: '11px', fontWeight: 700, background: 'var(--glass-bg)' }}>
+                          {ord.deliveryStatus || ord.orderStatus}
+                        </span>
+                      </td>
+                      <td style={{ padding: '14px 20px', textAlign: 'right' }}>
+                        <button
+                          onClick={() => setSelectedSalesOrder(ord)}
+                          style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: 'rgba(99, 102, 241, 0.12)', color: 'var(--primary)', fontSize: '12px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                        >
+                          <Eye size={14} /> View Details
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
         </div>
       </div>
 
@@ -640,14 +844,19 @@ const Sales = () => {
               ) : (
                 <div style={{ display: 'grid', gap: '12px' }}>
                   {repOrders.map(ord => (
-                    <div key={ord._id} style={{ padding: '16px', borderRadius: '14px', border: '1px solid var(--glass-border)', background: 'var(--card-bg)' }}>
+                    <div
+                      key={ord._id}
+                      onClick={() => setSelectedSalesOrder(ord)}
+                      style={{ padding: '16px', borderRadius: '14px', border: '1px solid var(--glass-border)', background: 'var(--card-bg)', cursor: 'pointer' }}
+                    >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
                         <div style={{ fontWeight: 800, fontSize: '14px' }}>
-                          {ord.orderRef || `#${String(ord._id).slice(-6).toUpperCase()}`} — {ord.userId?.businessName || ord.userId?.name || ord.shippingAddress?.name || 'Customer'}
+                          {ord.orderRef || `#${String(ord._id).slice(-6).toUpperCase()}`} — {ord.customerDetails?.businessName || ord.userId?.businessName || ord.userId?.name || ord.shippingAddress?.name || 'Customer'}
                         </div>
                         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                           <span style={{ fontSize: '12px', fontWeight: 700, color: '#10b981' }}>₹{Number(ord.totalAmount || 0).toLocaleString('en-IN')}</span>
                           <span style={{ fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '6px', background: 'var(--glass-bg)' }}>{ord.orderStatus}</span>
+                          <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--primary)' }}>View →</span>
                         </div>
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', color: 'var(--text-dim)' }}>
@@ -666,6 +875,116 @@ const Sales = () => {
           </div>
         </div>
       )}
+
+      {/* Individual Sales Order Detail Modal */}
+      {selectedSalesOrder && (() => {
+        const ord = selectedSalesOrder;
+        const exec = ord.salesExecutive || admins.find(a => a._id === ord.salesAssociateId) || {};
+        const cust = ord.customerDetails || {};
+        const ship = ord.shippingAddress || {};
+        const items = Array.isArray(ord.items) ? ord.items : [];
+        const totalProds = ord.totalProducts ?? items.length;
+        const totalQty = ord.totalQuantity ?? items.reduce((s, i) => s + (Number(i.quantity) || 0), 0);
+        const branchLabel = exec.branchName || (exec.locationId ? (exec.locationId.city || exec.locationId.name) : 'Global');
+        const pincodeList = Array.isArray(exec.pincodes) && exec.pincodes.length > 0 ? exec.pincodes.join(', ') : 'None';
+
+        return (
+          <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: '24px' }}>
+            <div className="glass-card" style={{ width: '100%', maxWidth: '920px', maxHeight: '90vh', borderRadius: '28px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+              <div style={{ padding: '20px 28px', borderBottom: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div>
+                  <h3 style={{ fontSize: '18px', fontWeight: 800, margin: 0 }}>
+                    Sales Order {ord.orderRef || `#${String(ord._id).slice(-6).toUpperCase()}`}
+                  </h3>
+                  <p style={{ fontSize: '12px', color: 'var(--text-dim)', margin: '4px 0 0' }}>
+                    Order ID: {ord._id} • {ord.createdAt ? new Date(ord.createdAt).toLocaleString('en-IN') : ''}
+                  </p>
+                </div>
+                <button onClick={() => setSelectedSalesOrder(null)} style={{ background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}><X size={22} /></button>
+              </div>
+
+              <div style={{ padding: '24px 28px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
+                  {/* A. Sales Executive Details */}
+                  <div style={{ padding: '16px', borderRadius: '16px', border: '1px solid var(--glass-border)', background: 'var(--card-bg)' }}>
+                    <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--primary)', textTransform: 'uppercase', marginBottom: '10px' }}>Sales Executive Details</div>
+                    <div style={{ fontSize: '13px', display: 'grid', gap: '4px' }}>
+                      <div><strong>Name:</strong> {exec.name || 'N/A'}</div>
+                      <div><strong>ID:</strong> <code style={{ fontSize: '11px' }}>{exec._id || ord.salesAssociateId || 'N/A'}</code></div>
+                      <div><strong>Assigned Branch:</strong> {branchLabel}</div>
+                      <div><strong>Assigned Pincodes:</strong> {pincodeList}</div>
+                    </div>
+                  </div>
+
+                  {/* B. Customer Details */}
+                  <div style={{ padding: '16px', borderRadius: '16px', border: '1px solid var(--glass-border)', background: 'var(--card-bg)' }}>
+                    <div style={{ fontSize: '11px', fontWeight: 800, color: '#10b981', textTransform: 'uppercase', marginBottom: '10px' }}>Customer & Delivery Details</div>
+                    <div style={{ fontSize: '13px', display: 'grid', gap: '4px' }}>
+                      <div><strong>Customer Name:</strong> {cust.name || ship.name || ord.userId?.name || 'N/A'}</div>
+                      <div><strong>Business / Shop:</strong> {cust.businessName || ord.userId?.businessName || 'N/A'}</div>
+                      <div><strong>Phone:</strong> {cust.phone || ship.phone || ord.userId?.phone || 'N/A'}</div>
+                      <div><strong>Email:</strong> {cust.email || ord.userId?.email || 'N/A'}</div>
+                      <div><strong>Address:</strong> {cust.address || ship.address || 'N/A'}</div>
+                      <div><strong>City / State / Pincode:</strong> {[cust.city || ship.city, cust.state || ship.state, cust.pincode || ship.pincode].filter(Boolean).join(', ') || 'N/A'}</div>
+                    </div>
+                  </div>
+
+                  {/* D. Order & Payment Details */}
+                  <div style={{ padding: '16px', borderRadius: '16px', border: '1px solid var(--glass-border)', background: 'var(--card-bg)' }}>
+                    <div style={{ fontSize: '11px', fontWeight: 800, color: '#f59e0b', textTransform: 'uppercase', marginBottom: '10px' }}>Order, Payment & Delivery</div>
+                    <div style={{ fontSize: '13px', display: 'grid', gap: '4px' }}>
+                      <div><strong>Order Status:</strong> {ord.orderStatus}</div>
+                      <div><strong>Delivery Status:</strong> {ord.deliveryStatus || ord.orderStatus}{ord.deliveredAt ? ` (${new Date(ord.deliveredAt).toLocaleString('en-IN')})` : ''}</div>
+                      <div><strong>Payment Method:</strong> {ord.paymentMethod || 'COD'}</div>
+                      <div><strong>Payment Status:</strong> {ord.paymentStatus || 'Pending'}</div>
+                      <div><strong>Total Products / Qty:</strong> {totalProds} / {totalQty}</div>
+                      <div><strong>Total Amount:</strong> <span style={{ color: '#10b981', fontWeight: 800 }}>₹{Number(ord.totalAmount || 0).toLocaleString('en-IN')}</span></div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* C. Product Details */}
+                <div>
+                  <div style={{ fontSize: '12px', fontWeight: 800, color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: '10px' }}>
+                    Product Details ({items.length})
+                  </div>
+                  <div style={{ display: 'grid', gap: '10px' }}>
+                    {items.map((item, idx) => {
+                      const unitPrice = Number(item.price || item.unitCustomerPrice || 0);
+                      const qty = Number(item.quantity || 1);
+                      const lineTotal = Number(item.finalCustomerAmount || (unitPrice * qty));
+                      return (
+                        <div key={idx} style={{ padding: '14px 16px', borderRadius: '14px', border: '1px solid var(--glass-border)', background: 'var(--card-bg)', display: 'flex', gap: '14px', alignItems: 'center', flexWrap: 'wrap' }}>
+                          <img
+                            src={resolveProductImage(item)}
+                            alt={item.name}
+                            onError={(e) => { e.currentTarget.src = 'https://placehold.co/64x64/6366f1/ffffff?text=Item'; }}
+                            style={{ width: '56px', height: '56px', borderRadius: '10px', objectFit: 'cover', border: '1px solid var(--glass-border)' }}
+                          />
+                          <div style={{ flex: 1, minWidth: '200px' }}>
+                            <div style={{ fontWeight: 700, fontSize: '14px' }}>{item.name}</div>
+                            <div style={{ fontSize: '12px', color: 'var(--text-dim)', marginTop: '2px' }}>
+                              Size / Variant: <strong style={{ color: 'var(--text-main)' }}>{item.variantSize || item.sizeName || 'Standard'}</strong> • Qty: <strong style={{ color: 'var(--text-main)' }}>{qty}</strong> • Unit Price: ₹{unitPrice.toLocaleString('en-IN')}
+                            </div>
+                            {item.note && (
+                              <div style={{ marginTop: '6px', padding: '6px 10px', borderRadius: '8px', background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.25)', fontSize: '12px', color: '#f59e0b' }}>
+                                Note: <span style={{ color: 'var(--text-main)' }}>{item.note}</span>
+                              </div>
+                            )}
+                          </div>
+                          <div style={{ textAlign: 'right', fontWeight: 800, fontSize: '15px', color: '#10b981' }}>
+                            ₹{lineTotal.toLocaleString('en-IN')}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };
