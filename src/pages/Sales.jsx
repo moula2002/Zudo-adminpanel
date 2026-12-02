@@ -22,10 +22,6 @@ const Sales = () => {
   const [repCustomers, setRepCustomers] = useState([]);
   const [repOrders, setRepOrders] = useState([]);
   const [loadingRepData, setLoadingRepData] = useState(false);
-  const [creatingCustomer, setCreatingCustomer] = useState(false);
-  const [newCustomer, setNewCustomer] = useState({
-    name: '', businessName: '', phone: '', email: '', address: '', city: '', state: '', pincode: ''
-  });
   const currentUser = JSON.parse(localStorage.getItem('zudo_admin_user') || '{}');
   const currentLocId = localStorage.getItem('zudo_admin_location') || currentUser.locationId || '';
 
@@ -138,28 +134,6 @@ const Sales = () => {
       setRepOrders([]);
     } finally {
       setLoadingRepData(false);
-    }
-  };
-
-  const handleAddB2BCustomer = async (e) => {
-    e.preventDefault();
-    if (!selectedSalesRep) return;
-    setCreatingCustomer(true);
-    setStatus({ type: '', message: '' });
-    try {
-      const { data } = await api.post('/sales/b2b-customers', {
-        ...newCustomer,
-        salesAssociateId: selectedSalesRep._id
-      });
-      if (data?.customer) {
-        setRepCustomers(prev => [data.customer, ...prev]);
-      }
-      setNewCustomer({ name: '', businessName: '', phone: '', email: '', address: '', city: '', state: '', pincode: '' });
-      setStatus({ type: 'success', message: 'B2B customer created and assigned successfully!' });
-    } catch (err) {
-      setStatus({ type: 'error', message: err.response?.data?.message || 'Failed to create B2B customer.' });
-    } finally {
-      setCreatingCustomer(false);
     }
   };
 
@@ -645,25 +619,6 @@ const Sales = () => {
                 </div>
               ) : salesRepTab === 'customers' ? (
                 <>
-                  <form onSubmit={handleAddB2BCustomer} style={{ padding: '16px', borderRadius: '16px', background: 'var(--glass-bg)', border: '1px solid var(--glass-border)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    <div style={{ fontSize: '13px', fontWeight: 700 }}>Add & Assign B2B Customer</div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px' }}>
-                      <input type="text" placeholder="Customer Name *" className="input-field" required value={newCustomer.name} onChange={e => setNewCustomer({ ...newCustomer, name: e.target.value })} />
-                      <input type="text" placeholder="Business Name" className="input-field" value={newCustomer.businessName} onChange={e => setNewCustomer({ ...newCustomer, businessName: e.target.value })} />
-                      <input type="text" placeholder="Phone *" className="input-field" required value={newCustomer.phone} onChange={e => setNewCustomer({ ...newCustomer, phone: e.target.value })} />
-                      <input type="email" placeholder="Email" className="input-field" value={newCustomer.email} onChange={e => setNewCustomer({ ...newCustomer, email: e.target.value })} />
-                      <input type="text" placeholder="Address" className="input-field" value={newCustomer.address} onChange={e => setNewCustomer({ ...newCustomer, address: e.target.value })} />
-                      <input type="text" placeholder="City" className="input-field" value={newCustomer.city} onChange={e => setNewCustomer({ ...newCustomer, city: e.target.value })} />
-                      <input type="text" placeholder="State" className="input-field" value={newCustomer.state} onChange={e => setNewCustomer({ ...newCustomer, state: e.target.value })} />
-                      <input type="text" placeholder="Pincode" className="input-field" value={newCustomer.pincode} onChange={e => setNewCustomer({ ...newCustomer, pincode: e.target.value })} />
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                      <button type="submit" disabled={creatingCustomer} className="btn-primary" style={{ padding: '8px 18px', fontSize: '13px' }}>
-                        {creatingCustomer ? <Loader2 size={14} className="animate-spin inline" /> : 'Add B2B Customer'}
-                      </button>
-                    </div>
-                  </form>
-
                   {repCustomers.length === 0 ? (
                     <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text-dim)', fontSize: '13px' }}>No B2B customers assigned to this sales executive yet.</div>
                   ) : (
