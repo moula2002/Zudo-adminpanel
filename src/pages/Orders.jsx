@@ -411,7 +411,10 @@ const Orders = () => {
     try {
       const config = skipCache ? { skipCache: true, headers: { 'Cache-Control': 'no-cache' } } : {};
       const { data } = await axios.get('/orders/admin/all', config);
-      setOrders(Array.isArray(data) ? data : []);
+      const regularOrders = (Array.isArray(data) ? data : []).filter(
+        o => !o.placedBySalesAssociate && !o.salesAssociateId
+      );
+      setOrders(regularOrders);
     } catch (error) {
       console.error('Error fetching orders:', error);
     } finally {

@@ -25,6 +25,9 @@ const Sales = () => {
   const [allSalesOrders, setAllSalesOrders] = useState([]);
   const [loadingSalesOrders, setLoadingSalesOrders] = useState(false);
   const [selectedSalesOrder, setSelectedSalesOrder] = useState(null);
+  const [drivers, setDrivers] = useState([]);
+  const [selectedDriverId, setSelectedDriverId] = useState('');
+  const [updatingOrderAction, setUpdatingOrderAction] = useState(false);
   const [orderFilters, setOrderFilters] = useState({
     salesAssociateId: 'All',
     customerName: '',
@@ -130,6 +133,14 @@ const Sales = () => {
       } finally {
         setLoadingSalesOrders(false);
       }
+
+      // Fetch Drivers for Sales Order dispatch management
+      try {
+        const { data } = await api.get('/drivers');
+        setDrivers(Array.isArray(data) ? data : []);
+      } catch (err) {
+        console.error('Failed to fetch drivers:', err);
+      }
     } catch (err) {
       console.error('Final error in fetchData:', err);
     } finally {
@@ -173,6 +184,47 @@ const Sales = () => {
     }
     return true;
   });
+
+  const handleSalesOrderStatusUpdate = async (orderId, newStatus) => {
+    setUpdatingOrderAction(true);
+    setStatus({ type: '', message: '' });
+    try {
+      await api.put(`/orders/${orderId}/status`, { status: newStatus });
+      const { data } = await api.get(`/sales/b2b-orders/${orderId}`, { skipCache: true });
+      if (data?.order) {
+        setSelectedSalesOrder(data.order);
+        setAllSalesOrders(prev => prev.map(o => (o._id === orderId ? data.order : o)));
+      }
+      setStatus({ type: 'success', message: `Sales Order status updated to ${newStatus}.` });
+    } catch (err) {
+      setStatus({ type: 'error', message: err.response?.data?.message || 'Failed to update order status.' });
+    } finally {
+      setUpdatingOrderAction(false);
+    }
+  };
+
+  const handleAssignSalesOrderDriver = async (orderId) => {
+    if (!selectedDriverId) {
+      setStatus({ type: 'error', message: 'Please select a driver to dispatch this Sales Order.' });
+      return;
+    }
+    setUpdatingOrderAction(true);
+    setStatus({ type: '', message: '' });
+    try {
+      await api.put(`/orders/${orderId}/ship`, { driverId: selectedDriverId });
+      const { data } = await api.get(`/sales/b2b-orders/${orderId}`, { skipCache: true });
+      if (data?.order) {
+        setSelectedSalesOrder(data.order);
+        setAllSalesOrders(prev => prev.map(o => (o._id === orderId ? data.order : o)));
+      }
+      setSelectedDriverId('');
+      setStatus({ type: 'success', message: 'Driver assigned and Sales Order dispatched.' });
+    } catch (err) {
+      setStatus({ type: 'error', message: err.response?.data?.message || 'Failed to assign driver.' });
+    } finally {
+      setUpdatingOrderAction(false);
+    }
+  };
 
   const openSalesRepDetails = async (salesAdmin) => {
     setSelectedSalesRep(salesAdmin);
@@ -942,6 +994,45 @@ const Sales = () => {
                     </div>
                   </div>
                 </div>
+
+                {/* Admin Management Controls for Sales Orders */}
+                {currentUser.role !== 'sales' && !['Delivered', 'Cancelled', 'Returned'].includes(ord.orderStatus) && (
+                  <div style={{ padding: '16px', borderRadius: '16px', border: '1px solid var(--glass-border)', background: 'var(--glass-bg)', display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                      {ord.orderStatus === 'Pending' && (
+                        <button
+                          onClick={() => handleSalesOrderStatusUpdate(ord._id, 'Packed')}
+                          disabled={updatingOrderAction}
+                          className="btn-primary"
+                          style={{ padding: '8px 14px', fontSize: '12px' }}
+                        >
+                          Mark Packed
+                        </button>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <select
+                        className="input-field"
+                        value={selectedDriverId}
+                        onChange={e => setSelectedDriverId(e.target.value)}
+                        style={{ minWidth: '200px', padding: '8px 12px', fontSize: '12px' }}
+                      >
+                        <option value="">Select Driver to Dispatch...</option>
+                        {drivers.map(d => (
+                          <option key={d._id} value={d._id}>{d.name} ({d.phone || d.vehicleNo || 'Driver'})</option>
+                        ))}
+                      </select>
+                      <button
+                        onClick={() => handleAssignSalesOrderDriver(ord._id)}
+                        disabled={updatingOrderAction || !selectedDriverId}
+                        className="btn-primary"
+                        style={{ padding: '8px 14px', fontSize: '12px', background: '#10b981' }}
+                      >
+                        Assign Driver & Ship
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* C. Product Details */}
                 <div>
