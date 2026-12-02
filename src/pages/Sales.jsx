@@ -226,6 +226,26 @@ const Sales = () => {
     }
   };
 
+  const handleDeleteSalesOrder = async (orderId, e) => {
+    if (e) e.stopPropagation();
+    if (!window.confirm('Are you sure you want to delete this Sales B2B Order? This action cannot be undone.')) return;
+    setUpdatingOrderAction(true);
+    setStatus({ type: '', message: '' });
+    try {
+      await api.delete(`/sales/b2b-orders/${orderId}`);
+      setAllSalesOrders(prev => prev.filter(o => o._id !== orderId));
+      setRepOrders(prev => prev.filter(o => o._id !== orderId));
+      if (selectedSalesOrder?._id === orderId) {
+        setSelectedSalesOrder(null);
+      }
+      setStatus({ type: 'success', message: 'Sales Order deleted successfully!' });
+    } catch (err) {
+      setStatus({ type: 'error', message: err.response?.data?.message || 'Failed to delete Sales Order.' });
+    } finally {
+      setUpdatingOrderAction(false);
+    }
+  };
+
   const openSalesRepDetails = async (salesAdmin) => {
     setSelectedSalesRep(salesAdmin);
     setSalesRepTab('customers');
@@ -619,12 +639,24 @@ const Sales = () => {
                         </span>
                       </td>
                       <td style={{ padding: '14px 20px', textAlign: 'right' }}>
-                        <button
-                          onClick={() => setSelectedSalesOrder(ord)}
-                          style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: 'rgba(99, 102, 241, 0.12)', color: 'var(--primary)', fontSize: '12px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                        >
-                          <Eye size={14} /> View Details
-                        </button>
+                        <div style={{ display: 'inline-flex', gap: '8px', alignItems: 'center' }}>
+                          <button
+                            onClick={() => setSelectedSalesOrder(ord)}
+                            style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: 'rgba(99, 102, 241, 0.12)', color: 'var(--primary)', fontSize: '12px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                          >
+                            <Eye size={14} /> View Details
+                          </button>
+                          {currentUser.role !== 'sales' && (
+                            <button
+                              onClick={(e) => handleDeleteSalesOrder(ord._id, e)}
+                              disabled={updatingOrderAction}
+                              title="Delete Sales Order"
+                              style={{ padding: '7px 10px', borderRadius: '8px', border: 'none', background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -952,7 +984,18 @@ const Sales = () => {
                     Order ID: {ord._id} • {ord.createdAt ? new Date(ord.createdAt).toLocaleString('en-IN') : ''}
                   </p>
                 </div>
-                <button onClick={() => setSelectedSalesOrder(null)} style={{ background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}><X size={22} /></button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  {currentUser.role !== 'sales' && (
+                    <button
+                      onClick={() => handleDeleteSalesOrder(ord._id)}
+                      disabled={updatingOrderAction}
+                      style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: 'rgba(239, 68, 68, 0.12)', color: '#ef4444', fontSize: '12px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                    >
+                      <Trash2 size={14} /> Delete Order
+                    </button>
+                  )}
+                  <button onClick={() => setSelectedSalesOrder(null)} style={{ background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}><X size={22} /></button>
+                </div>
               </div>
 
               <div style={{ padding: '24px 28px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '20px' }}>
