@@ -99,6 +99,7 @@ const Cash = () => {
   const [driverSearch, setDriverSearch] = useState('');
   const [driverSegmentFilter, setDriverSegmentFilter] = useState('All');
   const [driverCashMgmtFilter, setDriverCashMgmtFilter] = useState('All');
+  const [activeSection, setActiveSection] = useState('all'); // 'all' | 'reconciliation' | 'wallets' | 'history'
   const [historyModalTask, setHistoryModalTask] = useState(null);
 
   const [drivers, setDrivers] = useState([]);
@@ -717,57 +718,138 @@ const Cash = () => {
       </div>
 
       {/* Summary KPI Cards - B2B First Priority */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: isMobile ? '12px' : '20px' }}>
-        <div className="glass-card" style={{ padding: '20px', borderRadius: '20px', display: 'flex', alignItems: 'center', gap: '16px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: isMobile ? '12px' : '18px' }}>
+        <div className="glass-card" style={{ padding: '20px', borderRadius: '20px', display: 'flex', alignItems: 'center', gap: '16px', borderTop: '3px solid #6366f1' }}>
           <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: 'rgba(99, 102, 241, 0.12)', color: '#6366f1', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <Building2 size={24} />
           </div>
           <div>
             <p style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', margin: 0 }}>Total B2B Cash</p>
-            <h2 style={{ fontSize: '20px', fontWeight: 800, margin: '2px 0 0', color: 'var(--text-main)' }}>
+            <h2 style={{ fontSize: '21px', fontWeight: 800, margin: '2px 0 2px', color: 'var(--text-main)' }}>
               ₹{transactions.filter(t => (t.type || '').startsWith('B2B')).reduce((acc, t) => acc + Number(t.amount || 0), 0).toLocaleString('en-IN')}
             </h2>
+            <p style={{ fontSize: '11px', color: 'var(--text-dim)', margin: 0 }}>Manual & B2B seller receipts</p>
           </div>
         </div>
 
-        <div className="glass-card" style={{ padding: '20px', borderRadius: '20px', display: 'flex', alignItems: 'center', gap: '16px' }}>
+        <div className="glass-card" style={{ padding: '20px', borderRadius: '20px', display: 'flex', alignItems: 'center', gap: '16px', borderTop: '3px solid #22c55e' }}>
           <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: 'rgba(34, 197, 94, 0.12)', color: '#22c55e', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <ArrowDownLeft size={24} />
           </div>
           <div>
             <p style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', margin: 0 }}>Total B2C Cash</p>
-            <h2 style={{ fontSize: '20px', fontWeight: 800, margin: '2px 0 0', color: 'var(--text-main)' }}>
+            <h2 style={{ fontSize: '21px', fontWeight: 800, margin: '2px 0 2px', color: 'var(--text-main)' }}>
               ₹{transactions.filter(t => (t.type || '').startsWith('B2C')).reduce((acc, t) => acc + Number(t.amount || 0), 0).toLocaleString('en-IN')}
             </h2>
+            <p style={{ fontSize: '11px', color: 'var(--text-dim)', margin: 0 }}>Customer & driver collections</p>
           </div>
         </div>
 
-        <div className="glass-card" style={{ padding: '20px', borderRadius: '20px', display: 'flex', alignItems: 'center', gap: '16px' }}>
+        <div className="glass-card" style={{ padding: '20px', borderRadius: '20px', display: 'flex', alignItems: 'center', gap: '16px', borderTop: '3px solid #f59e0b' }}>
           <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: 'rgba(245, 158, 11, 0.12)', color: '#f59e0b', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <ShieldCheck size={24} />
           </div>
           <div>
             <p style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', margin: 0 }}>Pending Deposits</p>
-            <h2 style={{ fontSize: '20px', fontWeight: 800, margin: '2px 0 0', color: '#f59e0b' }}>
+            <h2 style={{ fontSize: '21px', fontWeight: 800, margin: '2px 0 2px', color: '#f59e0b' }}>
               ₹{pendingDeposits.reduce((acc, d) => acc + (d.amount || 0), 0).toLocaleString('en-IN')}
             </h2>
+            <p style={{ fontSize: '11px', color: 'var(--text-dim)', margin: 0 }}>
+              {pendingDeposits.length} {pendingDeposits.length === 1 ? 'request' : 'requests'} awaiting OTP verify
+            </p>
           </div>
         </div>
 
-        <div className="glass-card" style={{ padding: '20px', borderRadius: '20px', display: 'flex', alignItems: 'center', gap: '16px' }}>
+        <div className="glass-card" style={{ padding: '20px', borderRadius: '20px', display: 'flex', alignItems: 'center', gap: '16px', borderTop: '3px solid #a855f7' }}>
           <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: 'rgba(168, 85, 247, 0.12)', color: '#a855f7', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <Wallet size={24} />
           </div>
           <div>
             <p style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', margin: 0 }}>Driver Wallets (B2B & B2C)</p>
-            <h2 style={{ fontSize: '20px', fontWeight: 800, margin: '2px 0 0', color: 'var(--text-main)' }}>
+            <h2 style={{ fontSize: '21px', fontWeight: 800, margin: '2px 0 2px', color: 'var(--text-main)' }}>
               ₹{drivers.reduce((acc, d) => acc + (Number(d.wallet) > 0 ? Number(d.wallet) : 0), 0).toLocaleString('en-IN')}
             </h2>
+            <p style={{ fontSize: '11px', color: 'var(--text-dim)', margin: 0 }}>
+              {drivers.filter(d => (d.wallet || 0) > 0).length} active driver wallets
+            </p>
           </div>
         </div>
       </div>
 
+      {/* Quick Section Switcher for Easy Admin Navigation */}
+      <div className="glass-card" style={{
+        padding: '8px',
+        borderRadius: '16px',
+        display: 'flex',
+        gap: '8px',
+        flexWrap: 'wrap',
+        alignItems: 'center'
+      }}>
+        {[
+          { id: 'all', label: 'All Sections', badge: null, badgeColor: 'var(--primary)' },
+          {
+            id: 'reconciliation',
+            label: 'Order Reconciliation',
+            badge: (reconciliation.summary.pendingCount || 0) + (reconciliation.summary.partialCount || 0),
+            badgeLabel: 'pending',
+            badgeColor: '#6366f1'
+          },
+          {
+            id: 'wallets',
+            label: 'Driver Wallets & Deposits',
+            badge: pendingDeposits.length > 0 ? pendingDeposits.length : drivers.filter(d => (d.wallet || 0) > 0).length,
+            badgeLabel: pendingDeposits.length > 0 ? 'OTP pending' : 'active',
+            badgeColor: pendingDeposits.length > 0 ? '#f59e0b' : '#a855f7'
+          },
+          {
+            id: 'history',
+            label: 'Cash Logs',
+            badge: filteredTransactions.length,
+            badgeLabel: 'logs',
+            badgeColor: '#22c55e'
+          }
+        ].map(tab => {
+          const isActive = activeSection === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveSection(tab.id)}
+              style={{
+                padding: '9px 16px',
+                borderRadius: '12px',
+                border: isActive ? 'none' : '1px solid transparent',
+                background: isActive ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : 'transparent',
+                color: isActive ? '#ffffff' : 'var(--text-dim)',
+                fontWeight: 700,
+                fontSize: '12.5px',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                transition: '0.2s'
+              }}
+            >
+              <span>{tab.label}</span>
+              {tab.badge !== null && (
+                <span style={{
+                  padding: '2px 8px',
+                  borderRadius: '999px',
+                  fontSize: '11px',
+                  fontWeight: 800,
+                  background: isActive ? 'rgba(255,255,255,0.2)' : 'rgba(148,163,184,0.14)',
+                  color: isActive ? '#ffffff' : tab.badgeColor
+                }}>
+                  {tab.badge} {tab.badgeLabel}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Automatic Cash Collection & Reconciliation Overview */}
+      {(activeSection === 'all' || activeSection === 'reconciliation') && (
       <div className="glass-card" style={{ padding: '22px 24px', borderRadius: '24px', border: '1px solid rgba(99, 102, 241, 0.28)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
           <div>
@@ -814,7 +896,12 @@ const Cash = () => {
         </div>
 
         {/* Cash Collector-wise Summary */}
-        <h4 style={{ fontSize: '13px', fontWeight: 800, color: 'var(--text-main)', margin: '0 0 10px' }}>Cash Collector-wise Summary</h4>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', margin: '0 0 10px' }}>
+          <h4 style={{ fontSize: '13px', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>Cash Collector-wise Summary</h4>
+          <span style={{ fontSize: '11px', color: 'var(--text-dim)' }}>
+            Tip: Click a collector row to filter their orders below
+          </span>
+        </div>
         <div style={{ overflowX: 'auto', marginBottom: '20px' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '12.5px' }}>
             <thead>
@@ -831,8 +918,19 @@ const Cash = () => {
             <tbody>
               {reconciliation.collectorSummaries.filter(cs => selectedDriverFilter === 'All' || cs.collectorId === selectedDriverFilter).length === 0 ? (
                 <tr><td colSpan={7} style={{ padding: '18px', textAlign: 'center', color: 'var(--text-dim)' }}>No assigned cash collection tasks yet.</td></tr>
-              ) : reconciliation.collectorSummaries.filter(cs => selectedDriverFilter === 'All' || cs.collectorId === selectedDriverFilter).map(cs => (
-                <tr key={cs.collectorId} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
+              ) : reconciliation.collectorSummaries.filter(cs => selectedDriverFilter === 'All' || cs.collectorId === selectedDriverFilter).map(cs => {
+                const isSelectedCollector = selectedDriverFilter === cs.collectorId;
+                return (
+                <tr
+                  key={cs.collectorId}
+                  onClick={() => setSelectedDriverFilter(prev => prev === cs.collectorId ? 'All' : cs.collectorId)}
+                  style={{
+                    borderBottom: '1px solid rgba(255,255,255,0.04)',
+                    cursor: 'pointer',
+                    background: isSelectedCollector ? 'rgba(99, 102, 241, 0.08)' : 'transparent',
+                    transition: 'background 0.15s ease'
+                  }}
+                >
                   <td style={{ padding: '10px 12px' }}>
                     <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>{cs.name}</div>
                     <div style={{ fontSize: '11px', color: 'var(--text-dim)' }}>{cs.role} • {cs.type} {cs.phone ? `• ${cs.phone}` : ''}</div>
@@ -856,7 +954,8 @@ const Cash = () => {
                     </span>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -1029,6 +1128,7 @@ const Cash = () => {
           </table>
         </div>
       </div>
+      )}
 
       {/* Task Collection History Modal */}
       {historyModalTask && (
@@ -1062,12 +1162,15 @@ const Cash = () => {
       )}
 
       {/* Pending Deposit Requests Section */}
-      {pendingDeposits.length > 0 && (
+      {(activeSection === 'all' || activeSection === 'wallets') && pendingDeposits.length > 0 && (
         <div className="glass-card" style={{ borderRadius: '24px', overflow: 'hidden', border: '1px solid rgba(245, 158, 11, 0.35)' }}>
-          <div style={{ padding: '20px 24px', borderBottom: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(245, 158, 11, 0.06)' }}>
+          <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', background: 'rgba(245, 158, 11, 0.06)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <Clock size={20} style={{ color: '#f59e0b' }} />
-              <h3 style={{ fontSize: '17px', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>Pending Driver Deposit Requests</h3>
+              <div>
+                <h3 style={{ fontSize: '17px', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>Pending Driver Deposit Requests</h3>
+                <p style={{ fontSize: '12px', color: 'var(--text-dim)', margin: '2px 0 0' }}>Verify the 6-digit OTP shown in the driver&apos;s app to settle their cash deposit</p>
+              </div>
             </div>
             <span style={{ padding: '4px 12px', borderRadius: '16px', background: '#f59e0b', color: '#000', fontSize: '11.5px', fontWeight: 800 }}>
               {pendingDeposits.length} Action Required
@@ -1145,74 +1248,80 @@ const Cash = () => {
       )}
 
       {/* Driver Wallet Balances Section */}
+      {(activeSection === 'all' || activeSection === 'wallets') && (
       <div className="glass-card" style={{ borderRadius: '24px', overflow: 'hidden' }}>
-        <div style={{ padding: '20px 24px', borderBottom: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <Smartphone size={18} style={{ color: 'var(--primary)' }} />
-            <h3 style={{ fontSize: '17px', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>Driver Wallet Balances (B2B & B2C Cash in Hand)</h3>
-            <span style={{ fontSize: '12px', color: 'var(--text-dim)', fontWeight: 600 }}>
-              ({filteredWalletDrivers.length} active)
-            </span>
-          </div>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', width: isMobile ? '100%' : 'auto' }}>
-            <div style={{ position: 'relative', width: isMobile ? '100%' : '185px' }}>
-              <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-dim)' }} />
-              <input
-                type="text"
-                placeholder="Search driver, phone..."
-                value={driverSearch}
-                onChange={(e) => setDriverSearch(e.target.value)}
-                className="input-field"
-                style={{ padding: '7px 26px 7px 32px', minHeight: 'auto', fontSize: '12px', width: '100%', boxSizing: 'border-box' }}
-              />
-              {driverSearch && (
-                <button
-                  type="button"
-                  onClick={() => setDriverSearch('')}
-                  style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}
-                >
-                  <X size={12} />
-                </button>
-              )}
+        <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <div style={{ width: '38px', height: '38px', borderRadius: '12px', background: 'rgba(168, 85, 247, 0.12)', color: '#a855f7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Smartphone size={18} />
             </div>
-            <select
-              value={driverSegmentFilter}
-              onChange={(e) => setDriverSegmentFilter(e.target.value)}
+            <div>
+              <h3 style={{ fontSize: '17px', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>Driver Wallet Balances (B2B & B2C Cash in Hand)</h3>
+              <p style={{ fontSize: '12px', color: 'var(--text-dim)', margin: '2px 0 0' }}>Collect physical cash from drivers via OTP verification</p>
+            </div>
+          </div>
+          <span style={{ padding: '4px 12px', borderRadius: '999px', fontSize: '12px', fontWeight: 700, background: 'rgba(168, 85, 247, 0.12)', color: '#a855f7' }}>
+            {filteredWalletDrivers.length} active {filteredWalletDrivers.length === 1 ? 'wallet' : 'wallets'}
+          </span>
+        </div>
+        <div style={{ padding: '12px 24px', borderBottom: '1px solid var(--glass-border)', background: 'rgba(255,255,255,0.015)', display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ position: 'relative', flex: isMobile ? '1 1 100%' : '1 1 220px', maxWidth: isMobile ? '100%' : '260px' }}>
+            <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-dim)' }} />
+            <input
+              type="text"
+              placeholder="Search driver, phone, vehicle..."
+              value={driverSearch}
+              onChange={(e) => setDriverSearch(e.target.value)}
               className="input-field"
-              style={{ padding: '7px 10px', minHeight: 'auto', fontSize: '12px', width: isMobile ? '100%' : 'auto' }}
-            >
-              <option value="All">All Segments</option>
-              <option value="B2B">B2B Logistics</option>
-              <option value="B2C">B2C Logistics</option>
-            </select>
-            <select
-              value={driverCashMgmtFilter}
-              onChange={(e) => setDriverCashMgmtFilter(e.target.value)}
-              className="input-field"
-              style={{ padding: '7px 10px', minHeight: 'auto', fontSize: '12px', width: isMobile ? '100%' : 'auto' }}
-            >
-              <option value="All">All Cash Mgmt</option>
-              <option value="Enabled">Cash Mgmt Enabled</option>
-              <option value="Disabled">Cash Mgmt Disabled</option>
-            </select>
-            {(driverSearch || driverSegmentFilter !== 'All' || driverCashMgmtFilter !== 'All') && (
+              style={{ padding: '7px 26px 7px 32px', minHeight: 'auto', fontSize: '12px', width: '100%', boxSizing: 'border-box' }}
+            />
+            {driverSearch && (
               <button
                 type="button"
-                onClick={() => {
-                  setDriverSearch('');
-                  setDriverSegmentFilter('All');
-                  setDriverCashMgmtFilter('All');
-                }}
-                style={{
-                  padding: '7px 10px', borderRadius: '10px', fontSize: '12px', fontWeight: 700,
-                  border: '1px solid var(--glass-border)', background: 'transparent',
-                  color: 'var(--text-dim)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px'
-                }}
+                onClick={() => setDriverSearch('')}
+                style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}
               >
-                <X size={12} /> Clear
+                <X size={12} />
               </button>
             )}
           </div>
+          <select
+            value={driverSegmentFilter}
+            onChange={(e) => setDriverSegmentFilter(e.target.value)}
+            className="input-field"
+            style={{ padding: '7px 10px', minHeight: 'auto', fontSize: '12px', width: isMobile ? '100%' : 'auto' }}
+          >
+            <option value="All">All Segments</option>
+            <option value="B2B">B2B Logistics</option>
+            <option value="B2C">B2C Logistics</option>
+          </select>
+          <select
+            value={driverCashMgmtFilter}
+            onChange={(e) => setDriverCashMgmtFilter(e.target.value)}
+            className="input-field"
+            style={{ padding: '7px 10px', minHeight: 'auto', fontSize: '12px', width: isMobile ? '100%' : 'auto' }}
+          >
+            <option value="All">All Cash Mgmt</option>
+            <option value="Enabled">Cash Mgmt Enabled</option>
+            <option value="Disabled">Cash Mgmt Disabled</option>
+          </select>
+          {(driverSearch || driverSegmentFilter !== 'All' || driverCashMgmtFilter !== 'All') && (
+            <button
+              type="button"
+              onClick={() => {
+                setDriverSearch('');
+                setDriverSegmentFilter('All');
+                setDriverCashMgmtFilter('All');
+              }}
+              style={{
+                padding: '7px 10px', borderRadius: '10px', fontSize: '12px', fontWeight: 700,
+                border: '1px solid var(--glass-border)', background: 'transparent',
+                color: 'var(--text-dim)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px'
+              }}
+            >
+              <X size={12} /> Clear
+            </button>
+          )}
         </div>
         <div style={{ overflowX: 'auto' }} className="custom-scrollbar">
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '700px' }}>
@@ -1305,198 +1414,218 @@ const Cash = () => {
           </table>
         </div>
       </div>
+      )}
 
       {/* Transactions & Cash Collection Logs Section */}
+      {(activeSection === 'all' || activeSection === 'history') && (
       <div className="glass-card" style={{ borderRadius: '24px', overflow: 'hidden' }}>
         <div style={{
-          padding: isMobile ? '16px' : '20px 24px',
+          padding: isMobile ? '16px' : '18px 24px',
           borderBottom: '1px solid var(--glass-border)',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           flexWrap: 'wrap',
-          gap: '14px'
+          gap: '12px'
         }}>
-          <div>
-            <h3 style={{ fontSize: '18px', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>Cash Collection History</h3>
-            <p style={{ fontSize: '12px', color: 'var(--text-dim)', margin: '2px 0 0' }}>
-              Found {filteredTransactions.length} transaction entries
-            </p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <div style={{ width: '38px', height: '38px', borderRadius: '12px', background: 'rgba(34, 197, 94, 0.12)', color: '#22c55e', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <CreditCard size={18} />
+            </div>
+            <div>
+              <h3 style={{ fontSize: '18px', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>Cash Collection History</h3>
+              <p style={{ fontSize: '12px', color: 'var(--text-dim)', margin: '2px 0 0' }}>
+                Showing {filteredTransactions.length} transaction {filteredTransactions.length === 1 ? 'entry' : 'entries'}
+              </p>
+            </div>
           </div>
 
-          <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', width: isMobile ? '100%' : 'auto' }}>
-            {/* View Mode Switcher */}
-            <div style={{
-              display: 'flex',
-              gap: '4px',
-              background: 'var(--glass-bg)',
-              padding: '4px',
-              borderRadius: '12px',
-              border: '1px solid var(--glass-border)'
-            }}>
+          {/* View Mode Switcher */}
+          <div style={{
+            display: 'flex',
+            gap: '4px',
+            background: 'var(--glass-bg)',
+            padding: '4px',
+            borderRadius: '12px',
+            border: '1px solid var(--glass-border)'
+          }}>
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              style={{
+                padding: '6px 12px',
+                borderRadius: '8px',
+                fontSize: '12px',
+                fontWeight: 700,
+                border: 'none',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                background: viewMode === 'table' ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : 'transparent',
+                color: viewMode === 'table' ? '#ffffff' : 'var(--text-dim)'
+              }}
+            >
+              <Table size={14} /> Table
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('cards')}
+              style={{
+                padding: '6px 12px',
+                borderRadius: '8px',
+                fontSize: '12px',
+                fontWeight: 700,
+                border: 'none',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                background: viewMode === 'cards' ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : 'transparent',
+                color: viewMode === 'cards' ? '#ffffff' : 'var(--text-dim)'
+              }}
+            >
+              <LayoutGrid size={14} /> Cards
+            </button>
+          </div>
+        </div>
+
+        {/* Dedicated Filter Toolbar */}
+        <div style={{
+          padding: isMobile ? '12px 16px' : '12px 24px',
+          borderBottom: '1px solid var(--glass-border)',
+          background: 'rgba(255,255,255,0.015)',
+          display: 'flex',
+          gap: '10px',
+          alignItems: 'center',
+          flexWrap: 'wrap'
+        }}>
+          {/* Search Input */}
+          <div style={{ position: 'relative', flex: isMobile ? '1 1 100%' : '1 1 210px', maxWidth: isMobile ? '100%' : '250px' }}>
+            <Search size={15} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-dim)' }} />
+            <input
+              type="text"
+              placeholder="Search name, phone, OTP, ID..."
+              value={searchTerm}
+              onChange={e => setSearchTerm(e.target.value)}
+              style={{
+                width: '100%',
+                background: 'var(--input-bg)',
+                border: '1px solid var(--glass-border)',
+                borderRadius: '12px',
+                padding: '8px 28px 8px 36px',
+                color: 'var(--text-main)',
+                fontSize: '12.5px',
+                outline: 'none',
+                boxSizing: 'border-box'
+              }}
+            />
+            {searchTerm && (
               <button
                 type="button"
-                onClick={() => setViewMode('table')}
-                style={{
-                  padding: '6px 12px',
-                  borderRadius: '8px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  border: 'none',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  background: viewMode === 'table' ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : 'transparent',
-                  color: viewMode === 'table' ? '#ffffff' : 'var(--text-dim)'
-                }}
+                onClick={() => setSearchTerm('')}
+                style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}
               >
-                <Table size={14} /> Table
+                <X size={13} />
               </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('cards')}
-                style={{
-                  padding: '6px 12px',
-                  borderRadius: '8px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  border: 'none',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  background: viewMode === 'cards' ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : 'transparent',
-                  color: viewMode === 'cards' ? '#ffffff' : 'var(--text-dim)'
-                }}
-              >
-                <LayoutGrid size={14} /> Cards
-              </button>
-            </div>
+            )}
+          </div>
 
-            {/* Type Filter */}
-            <select
-              value={filterType}
-              onChange={e => setFilterType(e.target.value)}
-              className="input-field"
-              style={{ padding: '8px 12px', minHeight: 'auto', fontSize: '12.5px', width: isMobile ? '100%' : 'auto' }}
-            >
-              <option value="All">All Flow Types</option>
-              <option value="B2B">B2B Sellers / Clients</option>
-              <option value="B2C">B2C Customers</option>
-              <option value="B2C (Driver)">B2C Driver Collections</option>
-            </select>
+          {/* Type Filter */}
+          <select
+            value={filterType}
+            onChange={e => setFilterType(e.target.value)}
+            className="input-field"
+            style={{ padding: '8px 12px', minHeight: 'auto', fontSize: '12.5px', width: isMobile ? '100%' : 'auto' }}
+          >
+            <option value="All">All Flow Types</option>
+            <option value="B2B">B2B Sellers / Clients</option>
+            <option value="B2C">B2C Customers</option>
+            <option value="B2C (Driver)">B2C Driver Collections</option>
+          </select>
 
-            {/* Status Filter */}
-            <select
-              value={statusFilter}
-              onChange={e => setStatusFilter(e.target.value)}
-              className="input-field"
-              style={{ padding: '8px 12px', minHeight: 'auto', fontSize: '12.5px', width: isMobile ? '100%' : 'auto' }}
-            >
-              <option value="All">All Statuses</option>
-              <option value="Settled">Settled / Verified</option>
-              <option value="Pending">Pending</option>
-            </select>
+          {/* Status Filter */}
+          <select
+            value={statusFilter}
+            onChange={e => setStatusFilter(e.target.value)}
+            className="input-field"
+            style={{ padding: '8px 12px', minHeight: 'auto', fontSize: '12.5px', width: isMobile ? '100%' : 'auto' }}
+          >
+            <option value="All">All Statuses</option>
+            <option value="Settled">Settled / Verified</option>
+            <option value="Pending">Pending</option>
+          </select>
 
-            {/* Payment Method Filter */}
-            <select
-              value={paymentMethodFilter}
-              onChange={e => setPaymentMethodFilter(e.target.value)}
-              className="input-field"
-              style={{ padding: '8px 12px', minHeight: 'auto', fontSize: '12.5px', width: isMobile ? '100%' : 'auto' }}
-            >
-              <option value="All">All Methods</option>
-              <option value="Cash">Cash</option>
-              <option value="UPI">UPI</option>
-              <option value="Bank Transfer">Bank Transfer</option>
-              <option value="Cheque">Cheque</option>
-            </select>
+          {/* Payment Method Filter */}
+          <select
+            value={paymentMethodFilter}
+            onChange={e => setPaymentMethodFilter(e.target.value)}
+            className="input-field"
+            style={{ padding: '8px 12px', minHeight: 'auto', fontSize: '12.5px', width: isMobile ? '100%' : 'auto' }}
+          >
+            <option value="All">All Methods</option>
+            <option value="Cash">Cash</option>
+            <option value="UPI">UPI</option>
+            <option value="Bank Transfer">Bank Transfer</option>
+            <option value="Cheque">Cheque</option>
+          </select>
 
-            {/* Date Range Filter */}
+          {/* Date Range Filter */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', width: isMobile ? '100%' : 'auto' }}>
+            <span style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700 }}>From</span>
             <input
               type="date"
               value={dateFrom}
               onChange={e => setDateFrom(e.target.value)}
               title="From Date"
               className="input-field"
-              style={{ padding: '7px 10px', minHeight: 'auto', fontSize: '12px', width: isMobile ? '100%' : 'auto' }}
+              style={{ padding: '7px 10px', minHeight: 'auto', fontSize: '12px', width: isMobile ? 'calc(50% - 24px)' : 'auto' }}
             />
+            <span style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700 }}>To</span>
             <input
               type="date"
               value={dateTo}
               onChange={e => setDateTo(e.target.value)}
               title="To Date"
               className="input-field"
-              style={{ padding: '7px 10px', minHeight: 'auto', fontSize: '12px', width: isMobile ? '100%' : 'auto' }}
+              style={{ padding: '7px 10px', minHeight: 'auto', fontSize: '12px', width: isMobile ? 'calc(50% - 20px)' : 'auto' }}
             />
-
-            {/* Sorting */}
-            <select
-              value={sortBy}
-              onChange={e => setSortBy(e.target.value)}
-              className="input-field"
-              style={{ padding: '8px 12px', minHeight: 'auto', fontSize: '12.5px', width: isMobile ? '100%' : 'auto' }}
-            >
-              <option value="newest">Newest First</option>
-              <option value="oldest">Oldest First</option>
-              <option value="highest">Highest Amount</option>
-              <option value="lowest">Lowest Amount</option>
-            </select>
-
-            {/* Search Input */}
-            <div style={{ position: 'relative', width: isMobile ? '100%' : '220px' }}>
-              <Search size={15} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-dim)' }} />
-              <input
-                type="text"
-                placeholder="Search logs..."
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-                style={{
-                  width: '100%',
-                  background: 'var(--input-bg)',
-                  border: '1px solid var(--glass-border)',
-                  borderRadius: '12px',
-                  padding: '8px 12px 8px 36px',
-                  color: 'var(--text-main)',
-                  fontSize: '12.5px',
-                  outline: 'none',
-                  boxSizing: 'border-box'
-                }}
-              />
-              {searchTerm && (
-                <button
-                  type="button"
-                  onClick={() => setSearchTerm('')}
-                  style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
-
-            {(searchTerm || filterType !== 'All' || statusFilter !== 'All' || paymentMethodFilter !== 'All' || dateFrom || dateTo || sortBy !== 'newest') && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchTerm('');
-                  setFilterType('All');
-                  setStatusFilter('All');
-                  setPaymentMethodFilter('All');
-                  setDateFrom('');
-                  setDateTo('');
-                  setSortBy('newest');
-                }}
-                style={{
-                  padding: '8px 12px', borderRadius: '10px', fontSize: '12px', fontWeight: 700,
-                  border: '1px solid var(--glass-border)', background: 'transparent',
-                  color: 'var(--text-dim)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px'
-                }}
-              >
-                <X size={13} /> Clear Filters
-              </button>
-            )}
           </div>
+
+          {/* Sorting */}
+          <select
+            value={sortBy}
+            onChange={e => setSortBy(e.target.value)}
+            className="input-field"
+            style={{ padding: '8px 12px', minHeight: 'auto', fontSize: '12.5px', width: isMobile ? '100%' : 'auto' }}
+          >
+            <option value="newest">Newest First</option>
+            <option value="oldest">Oldest First</option>
+            <option value="highest">Highest Amount</option>
+            <option value="lowest">Lowest Amount</option>
+          </select>
+
+          {(searchTerm || filterType !== 'All' || statusFilter !== 'All' || paymentMethodFilter !== 'All' || dateFrom || dateTo || sortBy !== 'newest') && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchTerm('');
+                setFilterType('All');
+                setStatusFilter('All');
+                setPaymentMethodFilter('All');
+                setDateFrom('');
+                setDateTo('');
+                setSortBy('newest');
+              }}
+              style={{
+                padding: '8px 12px', borderRadius: '10px', fontSize: '12px', fontWeight: 700,
+                border: '1px solid var(--glass-border)', background: 'transparent',
+                color: 'var(--text-dim)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px'
+              }}
+            >
+              <X size={13} /> Clear Filters
+            </button>
+          )}
         </div>
 
         {filteredTransactions.length === 0 ? (
@@ -1758,6 +1887,7 @@ const Cash = () => {
           </div>
         )}
       </div>
+      )}
 
       {/* Transaction Details Modal */}
       {viewingTransaction && (() => {
