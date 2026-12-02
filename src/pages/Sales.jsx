@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import api from '../utils/api';
 import {
   Users, UserPlus, Key, Shield, Loader2, CheckCircle2,
-  AlertCircle, MapPin, Settings, Trash2, X, Lock, Phone, Download
+  AlertCircle, MapPin, Settings, Trash2, X, Lock, Phone, Download, ShoppingBag, Building2
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
@@ -17,6 +17,15 @@ const Sales = () => {
   const [editingAdmin, setEditingAdmin] = useState(null);
   const [availablePincodes, setAvailablePincodes] = useState([]);
   const [loadingPincodes, setLoadingPincodes] = useState(false);
+  const [selectedSalesRep, setSelectedSalesRep] = useState(null);
+  const [salesRepTab, setSalesRepTab] = useState('customers');
+  const [repCustomers, setRepCustomers] = useState([]);
+  const [repOrders, setRepOrders] = useState([]);
+  const [loadingRepData, setLoadingRepData] = useState(false);
+  const [creatingCustomer, setCreatingCustomer] = useState(false);
+  const [newCustomer, setNewCustomer] = useState({
+    name: '', businessName: '', phone: '', email: '', address: '', city: '', state: '', pincode: ''
+  });
   const currentUser = JSON.parse(localStorage.getItem('zudo_admin_user') || '{}');
   const currentLocId = localStorage.getItem('zudo_admin_location') || currentUser.locationId || '';
 
@@ -111,6 +120,48 @@ const Sales = () => {
   };
 
 
+
+  const openSalesRepDetails = async (salesAdmin) => {
+    setSelectedSalesRep(salesAdmin);
+    setSalesRepTab('customers');
+    setLoadingRepData(true);
+    try {
+      const [custRes, ordRes] = await Promise.all([
+        api.get(`/sales/b2b-customers?salesAssociateId=${salesAdmin._id}`, { skipCache: true }),
+        api.get(`/sales/b2b-orders?salesAssociateId=${salesAdmin._id}`, { skipCache: true })
+      ]);
+      setRepCustomers(custRes.data?.customers || []);
+      setRepOrders(ordRes.data?.orders || []);
+    } catch (err) {
+      console.error('Failed to load sales rep customers/orders:', err);
+      setRepCustomers([]);
+      setRepOrders([]);
+    } finally {
+      setLoadingRepData(false);
+    }
+  };
+
+  const handleAddB2BCustomer = async (e) => {
+    e.preventDefault();
+    if (!selectedSalesRep) return;
+    setCreatingCustomer(true);
+    setStatus({ type: '', message: '' });
+    try {
+      const { data } = await api.post('/sales/b2b-customers', {
+        ...newCustomer,
+        salesAssociateId: selectedSalesRep._id
+      });
+      if (data?.customer) {
+        setRepCustomers(prev => [data.customer, ...prev]);
+      }
+      setNewCustomer({ name: '', businessName: '', phone: '', email: '', address: '', city: '', state: '', pincode: '' });
+      setStatus({ type: 'success', message: 'B2B customer created and assigned successfully!' });
+    } catch (err) {
+      setStatus({ type: 'error', message: err.response?.data?.message || 'Failed to create B2B customer.' });
+    } finally {
+      setCreatingCustomer(false);
+    }
+  };
 
   const handleEdit = (admin) => {
     setEditingAdmin({
@@ -275,10 +326,7 @@ const Sales = () => {
                 <th style={{ padding: '16px 24px', textAlign: 'left', color: 'var(--text-dim)', fontSize: '12px' }}>PHONE</th>
                 <th style={{ padding: '16px 24px', textAlign: 'left', color: 'var(--text-dim)', fontSize: '12px' }}>ROLE</th>
                 <th style={{ padding: '16px 24px', textAlign: 'left', color: 'var(--text-dim)', fontSize: '12px' }}>LOCATION</th>
-
-                {currentUser.role === 'super_admin' && (
-                  <th style={{ padding: '16px 24px', textAlign: 'right', color: 'var(--text-dim)', fontSize: '12px' }}>ACTIONS</th>
-                )}
+                <th style={{ padding: '16px 24px', textAlign: 'right', color: 'var(--text-dim)', fontSize: '12px' }}>ACTIONS</th>
               </tr>
             </thead>
             <tbody>
@@ -320,26 +368,36 @@ const Sales = () => {
                     </div>
                   </td>
 
-                  {currentUser.role === 'super_admin' && (
-                    <td style={{ padding: '16px 24px', textAlign: 'right' }}>
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-                        <button
-                          onClick={() => handleEdit(admin)}
-                          style={{ padding: '8px', background: 'rgba(99, 102, 241, 0.1)', color: 'var(--primary)', border: 'none', borderRadius: '8px', cursor: 'pointer' }}
-                        >
-                          <Settings size={16} />
-                        </button>
-                        {admin._id !== currentUser._id && (
+                  <td style={{ padding: '16px 24px', textAlign: 'right' }}>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', alignItems: 'center' }}>
+                      <button
+                        onClick={() => openSalesRepDetails(admin)}
+                        title="View B2B Customers & Orders"
+                        style={{ padding: '8px 12px', background: 'rgba(16, 185, 129, 0.12)', color: '#10b981', border: 'none', borderRadius: '8px', cursor: 'pointer', fontSize: '12px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}
+                      >
+                        <Building2 size={14} />
+                        Customers & Orders
+                      </button>
+                      {currentUser.role === 'super_admin' && (
+                        <>
                           <button
-                            onClick={() => handleDelete(admin._id)}
-                            style={{ padding: '8px', background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', border: 'none', borderRadius: '8px', cursor: 'pointer' }}
+                            onClick={() => handleEdit(admin)}
+                            style={{ padding: '8px', background: 'rgba(99, 102, 241, 0.1)', color: 'var(--primary)', border: 'none', borderRadius: '8px', cursor: 'pointer' }}
                           >
-                            <Trash2 size={16} />
+                            <Settings size={16} />
                           </button>
-                        )}
-                      </div>
-                    </td>
-                  )}
+                          {admin._id !== currentUser._id && (
+                            <button
+                              onClick={() => handleDelete(admin._id)}
+                              style={{ padding: '8px', background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', border: 'none', borderRadius: '8px', cursor: 'pointer' }}
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -541,6 +599,115 @@ const Sales = () => {
                 {loading ? <Loader2 className="animate-spin" /> : 'Update Password'}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+      {selectedSalesRep && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '24px' }}>
+          <div className="glass-card" style={{ width: '100%', maxWidth: '860px', maxHeight: '88vh', borderRadius: '28px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ padding: '20px 28px', borderBottom: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h3 style={{ fontSize: '18px', fontWeight: 800, margin: 0 }}>{selectedSalesRep.name} — B2B Customers & Orders</h3>
+                <p style={{ fontSize: '12px', color: 'var(--text-dim)', margin: '4px 0 0' }}>{selectedSalesRep.email} {selectedSalesRep.phone ? `• ${selectedSalesRep.phone}` : ''}</p>
+              </div>
+              <button onClick={() => setSelectedSalesRep(null)} style={{ background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}><X size={22} /></button>
+            </div>
+
+            <div style={{ padding: '12px 28px', borderBottom: '1px solid var(--glass-border)', display: 'flex', gap: '10px' }}>
+              <button
+                onClick={() => setSalesRepTab('customers')}
+                style={{
+                  padding: '8px 16px', borderRadius: '10px', border: 'none', cursor: 'pointer', fontSize: '13px', fontWeight: 700,
+                  background: salesRepTab === 'customers' ? 'var(--primary)' : 'var(--glass-bg)',
+                  color: salesRepTab === 'customers' ? '#fff' : 'var(--text-main)',
+                  display: 'flex', alignItems: 'center', gap: '6px'
+                }}
+              >
+                <Building2 size={14} /> B2B Customers ({repCustomers.length})
+              </button>
+              <button
+                onClick={() => setSalesRepTab('orders')}
+                style={{
+                  padding: '8px 16px', borderRadius: '10px', border: 'none', cursor: 'pointer', fontSize: '13px', fontWeight: 700,
+                  background: salesRepTab === 'orders' ? 'var(--primary)' : 'var(--glass-bg)',
+                  color: salesRepTab === 'orders' ? '#fff' : 'var(--text-main)',
+                  display: 'flex', alignItems: 'center', gap: '6px'
+                }}
+              >
+                <ShoppingBag size={14} /> B2B Orders ({repOrders.length})
+              </button>
+            </div>
+
+            <div style={{ padding: '24px 28px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              {loadingRepData ? (
+                <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-dim)' }}>
+                  <Loader2 className="animate-spin inline mr-2" size={18} /> Loading sales data...
+                </div>
+              ) : salesRepTab === 'customers' ? (
+                <>
+                  <form onSubmit={handleAddB2BCustomer} style={{ padding: '16px', borderRadius: '16px', background: 'var(--glass-bg)', border: '1px solid var(--glass-border)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <div style={{ fontSize: '13px', fontWeight: 700 }}>Add & Assign B2B Customer</div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px' }}>
+                      <input type="text" placeholder="Customer Name *" className="input-field" required value={newCustomer.name} onChange={e => setNewCustomer({ ...newCustomer, name: e.target.value })} />
+                      <input type="text" placeholder="Business Name" className="input-field" value={newCustomer.businessName} onChange={e => setNewCustomer({ ...newCustomer, businessName: e.target.value })} />
+                      <input type="text" placeholder="Phone *" className="input-field" required value={newCustomer.phone} onChange={e => setNewCustomer({ ...newCustomer, phone: e.target.value })} />
+                      <input type="email" placeholder="Email" className="input-field" value={newCustomer.email} onChange={e => setNewCustomer({ ...newCustomer, email: e.target.value })} />
+                      <input type="text" placeholder="Address" className="input-field" value={newCustomer.address} onChange={e => setNewCustomer({ ...newCustomer, address: e.target.value })} />
+                      <input type="text" placeholder="City" className="input-field" value={newCustomer.city} onChange={e => setNewCustomer({ ...newCustomer, city: e.target.value })} />
+                      <input type="text" placeholder="State" className="input-field" value={newCustomer.state} onChange={e => setNewCustomer({ ...newCustomer, state: e.target.value })} />
+                      <input type="text" placeholder="Pincode" className="input-field" value={newCustomer.pincode} onChange={e => setNewCustomer({ ...newCustomer, pincode: e.target.value })} />
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                      <button type="submit" disabled={creatingCustomer} className="btn-primary" style={{ padding: '8px 18px', fontSize: '13px' }}>
+                        {creatingCustomer ? <Loader2 size={14} className="animate-spin inline" /> : 'Add B2B Customer'}
+                      </button>
+                    </div>
+                  </form>
+
+                  {repCustomers.length === 0 ? (
+                    <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text-dim)', fontSize: '13px' }}>No B2B customers assigned to this sales executive yet.</div>
+                  ) : (
+                    <div style={{ display: 'grid', gap: '10px' }}>
+                      {repCustomers.map(cust => (
+                        <div key={cust._id} style={{ padding: '14px 18px', borderRadius: '14px', border: '1px solid var(--glass-border)', background: 'var(--card-bg)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: '14px' }}>{cust.businessName || cust.name} <span style={{ fontWeight: 500, fontSize: '12px', color: 'var(--text-dim)' }}>({cust.name})</span></div>
+                            <div style={{ fontSize: '12px', color: 'var(--text-dim)', marginTop: '2px' }}>{cust.phone} {cust.email ? `• ${cust.email}` : ''}</div>
+                            <div style={{ fontSize: '12px', color: 'var(--text-dim)', marginTop: '2px' }}>{[cust.address, cust.city, cust.state, cust.pincode].filter(Boolean).join(', ')}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : repOrders.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text-dim)', fontSize: '13px' }}>No B2B orders placed by this sales executive yet.</div>
+              ) : (
+                <div style={{ display: 'grid', gap: '12px' }}>
+                  {repOrders.map(ord => (
+                    <div key={ord._id} style={{ padding: '16px', borderRadius: '14px', border: '1px solid var(--glass-border)', background: 'var(--card-bg)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
+                        <div style={{ fontWeight: 800, fontSize: '14px' }}>
+                          {ord.orderRef || `#${String(ord._id).slice(-6).toUpperCase()}`} — {ord.userId?.businessName || ord.userId?.name || ord.shippingAddress?.name || 'Customer'}
+                        </div>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                          <span style={{ fontSize: '12px', fontWeight: 700, color: '#10b981' }}>₹{Number(ord.totalAmount || 0).toLocaleString('en-IN')}</span>
+                          <span style={{ fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '6px', background: 'var(--glass-bg)' }}>{ord.orderStatus}</span>
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', color: 'var(--text-dim)' }}>
+                        {(ord.items || []).map((it, i) => (
+                          <div key={i}>
+                            • <strong style={{ color: 'var(--text-main)' }}>{it.name}</strong> × {it.quantity} {it.variantSize ? `(${it.variantSize})` : ''}
+                            {it.note ? <span style={{ color: '#f59e0b', marginLeft: '8px' }}>Note: {it.note}</span> : null}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

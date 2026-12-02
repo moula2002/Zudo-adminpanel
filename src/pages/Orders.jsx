@@ -5199,6 +5199,20 @@ const Orders = () => {
                     }}>
                       {(viewingOrder.userId?.role || 'b2c').toUpperCase()}
                     </span>
+                    {viewingOrder.placedBySalesAssociate && (
+                      <span style={{
+                        fontSize: '10px',
+                        fontWeight: 800,
+                        padding: '2px 8px',
+                        borderRadius: '6px',
+                        textTransform: 'uppercase',
+                        background: 'rgba(16, 185, 129, 0.12)',
+                        color: '#10b981',
+                        border: '1px solid rgba(16, 185, 129, 0.3)'
+                      }}>
+                        Sales Order
+                      </span>
+                    )}
                     {(() => {
                       const mStyle = getOrderStatusStyle(viewingOrder.orderStatus);
                       return (
@@ -5650,6 +5664,21 @@ const Orders = () => {
                                   <p style={{ fontSize: '11px', color: 'var(--text-dim)', margin: '6px 0 0', lineHeight: '1.4' }}>
                                     {pInfo.description}
                                   </p>
+                                )}
+
+                                {item.note && (
+                                  <div style={{
+                                    marginTop: '8px',
+                                    padding: '8px 12px',
+                                    borderRadius: '10px',
+                                    background: 'rgba(245, 158, 11, 0.1)',
+                                    border: '1px solid rgba(245, 158, 11, 0.25)',
+                                    fontSize: '11px',
+                                    color: '#f59e0b',
+                                    fontWeight: 600
+                                  }}>
+                                    Item Note: <span style={{ color: 'var(--text-main)' }}>{item.note}</span>
+                                  </div>
                                 )}
                               </div>
 
