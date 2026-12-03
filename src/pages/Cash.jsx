@@ -96,22 +96,8 @@ const Cash = () => {
   const [selectedDriverFilter, setSelectedDriverFilter] = useState('All');
   const [taskSegmentFilter, setTaskSegmentFilter] = useState('All');
   const [taskSearch, setTaskSearch] = useState('');
-  const [driverSearch, setDriverSearch] = useState('');
-  const [driverSegmentFilter, setDriverSegmentFilter] = useState('All');
-  const [driverCashMgmtFilter, setDriverCashMgmtFilter] = useState('All');
-  const [activeSection, setActiveSection] = useState('all'); // 'all' | 'reconciliation' | 'wallets' | 'history'
+  const [activeSection, setActiveSection] = useState('all'); // 'all' | 'reconciliation' | 'history'
   const [historyModalTask, setHistoryModalTask] = useState(null);
-
-  const [drivers, setDrivers] = useState([]);
-  const [showCollectModal, setShowCollectModal] = useState(false);
-  const [selectedDriver, setSelectedDriver] = useState(null);
-  const [generatedOtp, setGeneratedOtp] = useState('');
-  const [enteredOtp, setEnteredOtp] = useState('');
-  const [verifying, setVerifying] = useState(false);
-  const [collectSuccess, setCollectSuccess] = useState(false);
-  const [currentDepositId, setCurrentDepositId] = useState(null);
-  const [pendingDeposits, setPendingDeposits] = useState([]); // Array of pending deposit objects
-  const [depositAmount, setDepositAmount] = useState(0);
 
   useEffect(() => {
     const handleResize = () => {
@@ -123,8 +109,6 @@ const Cash = () => {
 
   useEffect(() => {
     fetchTransactions();
-    fetchDrivers();
-    fetchPendingDeposits();
     fetchLocations();
     fetchReconciliation();
   }, []);
@@ -145,9 +129,8 @@ const Cash = () => {
     try {
       await Promise.all([
         fetchTransactions(),
-        fetchDrivers(),
-        fetchPendingDeposits(),
-        fetchLocations()
+        fetchLocations(),
+        fetchReconciliation()
       ]);
       toast.success('Cash collection records updated');
     } catch (e) {
@@ -163,15 +146,6 @@ const Cash = () => {
       setLocations(Array.isArray(data) ? data : []);
     } catch (error) {
       console.warn('Error fetching active locations:', error);
-    }
-  };
-
-  const fetchPendingDeposits = async () => {
-    try {
-      const { data } = await axios.get('deposits/all/pending');
-      setPendingDeposits(Array.isArray(data) ? data : []);
-    } catch (error) {
-      console.error('Error fetching pending deposits:', error);
     }
   };
 
@@ -220,155 +194,11 @@ const Cash = () => {
     };
   };
 
-  const fetchDrivers = async () => {
-    try {
-      const { data } = await axios.get('drivers');
-      setDrivers(Array.isArray(data) ? data : []);
-    } catch (error) {
-      console.error('Error fetching drivers:', error);
-    }
-  };
-
   const copyToClipboard = (text, id) => {
     navigator.clipboard.writeText(text);
     setCopiedTxId(id);
     toast.success(`Copied ${text}`);
     setTimeout(() => setCopiedTxId(null), 2000);
-  };
-
-  const handleCollectClick = (driver, existingDeposit = null) => {
-    setSelectedDriver(driver);
-    setCollectSuccess(false);
-
-    let otp = '';
-    let amount = driver?.wallet || 0;
-    let depositId = null;
-
-    const deposit = existingDeposit || pendingDeposits.find(d => 
-      (d.driverId?._id || d.driverId) === driver?._id
-    );
-
-    if (deposit) {
-      otp = deposit.otp ? String(deposit.otp) : '';
-      amount = deposit.amount !== undefined ? deposit.amount : (driver?.wallet || 0);
-      depositId = deposit._id;
-    } else {
-      otp = driver?.otp ? String(driver.otp) : Math.floor(100000 + Math.random() * 900000).toString();
-      amount = driver?.wallet || 0;
-    }
-
-    setGeneratedOtp(otp);
-    setDepositAmount(amount);
-    setCurrentDepositId(depositId);
-    // Pre-fill the OTP so the admin can verify & settle with 1 click
-    setEnteredOtp(otp);
-    setShowCollectModal(true);
-  };
-
-  const verifyOtp = async () => {
-    setVerifying(true);
-    try {
-      const cleanEnteredOtp = (enteredOtp || '').toString().trim();
-      const cleanGeneratedOtp = (generatedOtp || '').toString().trim();
-
-      if (!cleanEnteredOtp) {
-        toast.error('Please enter the 6-digit verification OTP');
-        setVerifying(false);
-        return;
-      }
-
-      let isVerified = false;
-
-      if (currentDepositId) {
-        // Atomic server-side OTP verification + single wallet debit inside MongoDB transaction
-        await axios.put(`deposits/${currentDepositId}/status`, {
-          status: 'Approved',
-          otp: cleanEnteredOtp
-        });
-        isVerified = true;
-      } else if (selectedDriver?.cashManagement) {
-        const { data } = await axios.post('drivers/verify-otp', {
-          driverId: selectedDriver._id,
-          otp: cleanEnteredOtp
-        });
-        isVerified = Boolean(data?.success);
-      } else {
-        isVerified = cleanEnteredOtp === cleanGeneratedOtp;
-      }
-
-      if (isVerified) {
-        const isB2BDriver = (selectedDriver?.type || '').toUpperCase() === 'B2B';
-        const txType = isB2BDriver ? 'B2B' : 'B2C (Driver)';
-
-        let transaction = null;
-        try {
-          const cashPayload = {
-            type: txType,
-            name: selectedDriver?.name || 'Driver Settlement',
-            phone: selectedDriver?.phone || '9999999999',
-            amount: Number(depositAmount) || 0,
-            description: `Settled with driver ${selectedDriver?.name || ''}${cleanEnteredOtp ? ` (OTP: ${cleanEnteredOtp})` : ''}`,
-            paymentMethod: 'Cash',
-            driverId: selectedDriver?._id,
-            otp: cleanEnteredOtp
-          };
-          const res = await axios.post('cash', cashPayload);
-          transaction = res.data;
-        } catch (err) {
-          console.warn('POST api/cash note:', err.response?.data?.message || err.message);
-        }
-
-        if (transaction) {
-          setTransactions(prev => [transaction, ...prev]);
-        }
-
-        // Only update driver wallet directly when settling manually without a Deposit record
-        // (Deposit settlement already debited driver.wallet atomically on the server)
-        if (!currentDepositId && selectedDriver._id) {
-          try {
-            await axios.put(`drivers/${selectedDriver._id}`, {
-              wallet: Math.max(0, (selectedDriver.wallet || 0) - Number(depositAmount || 0)),
-              otp: ''
-            });
-          } catch (e) {
-            console.warn('Driver wallet update warning:', e);
-          }
-        }
-
-        setDrivers(prev => prev.map(d =>
-          d._id === selectedDriver._id ? { ...d, wallet: Math.max(0, (d.wallet || 0) - Number(depositAmount || 0)), otp: '' } : d
-        ));
-
-        if (currentDepositId) {
-          setPendingDeposits(prev => prev.filter(d =>
-            d._id !== currentDepositId && (d.driverId?._id || d.driverId) !== selectedDriver._id
-          ));
-        }
-
-        setCollectSuccess(true);
-        toast.success(`Successfully collected ₹${depositAmount.toLocaleString()} from ${selectedDriver.name}`);
-
-        setTimeout(async () => {
-          setShowCollectModal(false);
-          setCollectSuccess(false);
-          try {
-            await Promise.all([
-              fetchPendingDeposits(),
-              fetchDrivers(),
-              fetchTransactions()
-            ]);
-          } catch (_) {}
-        }, 1200);
-      } else {
-        toast.error('Invalid OTP. Please check the code and try again.');
-      }
-    } catch (error) {
-      console.error('Verification error:', error);
-      const message = error.response?.data?.message || 'Failed to process collection';
-      toast.error(message);
-    } finally {
-      setVerifying(false);
-    }
   };
 
   const handleEditClick = (t) => {
@@ -464,14 +294,12 @@ const Cash = () => {
     }
   };
 
-  // Filtered & Sorted Transactions
+  // Filtered & Sorted Transactions (Cash Collector & manual receipts only; exclude Delivery Driver settlements)
   const filteredTransactions = useMemo(() => {
-    let result = [...transactions];
+    let result = transactions.filter(t => !(t.type === 'B2C (Driver)' || t.type === 'B2C Driver' || Boolean(t.driverId)));
 
     if (filterType !== 'All') {
-      if (filterType === 'B2C (Driver)') {
-        result = result.filter(t => t.type === 'B2C (Driver)' || t.type === 'B2C Driver');
-      } else if (filterType === 'B2C') {
+      if (filterType === 'B2C') {
         result = result.filter(t => t.type === 'B2C');
       } else if (filterType === 'B2B') {
         result = result.filter(t => t.type === 'B2B');
@@ -553,48 +381,34 @@ const Cash = () => {
     return result;
   }, [transactions, filterType, statusFilter, paymentMethodFilter, dateFrom, dateTo, locationFilter, searchTerm, sortBy]);
 
+  const cashCollectorSummaries = useMemo(() => {
+    return (reconciliation.collectorSummaries || []).filter(cs => cs.role !== 'Driver');
+  }, [reconciliation.collectorSummaries]);
+
   const filteredReconciliationTasks = useMemo(() => {
     const query = taskSearch.trim().toLowerCase();
-    return (reconciliation.tasks || []).filter(t => {
-      if (selectedDriverFilter !== 'All' && String(t.assignedCollectorId) !== selectedDriverFilter) return false;
-      if (taskSegmentFilter !== 'All' && (t.customerSegment || '').toUpperCase() !== taskSegmentFilter) return false;
-      if (taskFilter === 'Failed / Cancelled') {
-        if (t.collectionStatus !== 'Failed' && t.collectionStatus !== 'Cancelled') return false;
-      } else if (taskFilter !== 'All' && t.collectionStatus !== taskFilter) {
-        return false;
-      }
-      if (query) {
-        const orderRef = String(t.orderRef || '').toLowerCase();
-        const customerName = String(t.customerName || '').toLowerCase();
-        const customerPhone = String(t.customerPhone || '').toLowerCase();
-        const collectorName = String(t.assignedCollectorName || '').toLowerCase();
-        if (!orderRef.includes(query) && !customerName.includes(query) && !customerPhone.includes(query) && !collectorName.includes(query)) {
+    return (reconciliation.tasks || [])
+      .filter(t => t.assignedRole !== 'Driver')
+      .filter(t => {
+        if (selectedDriverFilter !== 'All' && String(t.assignedCollectorId) !== selectedDriverFilter) return false;
+        if (taskSegmentFilter !== 'All' && (t.customerSegment || '').toUpperCase() !== taskSegmentFilter) return false;
+        if (taskFilter === 'Failed / Cancelled') {
+          if (t.collectionStatus !== 'Failed' && t.collectionStatus !== 'Cancelled') return false;
+        } else if (taskFilter !== 'All' && t.collectionStatus !== taskFilter) {
           return false;
         }
-      }
-      return true;
-    });
-  }, [reconciliation.tasks, selectedDriverFilter, taskSegmentFilter, taskFilter, taskSearch]);
-
-  const filteredWalletDrivers = useMemo(() => {
-    const query = driverSearch.trim().toLowerCase();
-    return drivers
-      .filter(d => (d.wallet || 0) > 0)
-      .filter(d => {
-        const seg = (d.type || '').toUpperCase() === 'B2B' ? 'B2B' : 'B2C';
-        if (driverSegmentFilter !== 'All' && seg !== driverSegmentFilter) return false;
-        if (driverCashMgmtFilter === 'Enabled' && !d.cashManagement) return false;
-        if (driverCashMgmtFilter === 'Disabled' && d.cashManagement) return false;
         if (query) {
-          const name = String(d.name || '').toLowerCase();
-          const phone = String(d.phone || '').toLowerCase();
-          const vehicle = String(d.vehicleDetails || '').toLowerCase();
-          if (!name.includes(query) && !phone.includes(query) && !vehicle.includes(query)) return false;
+          const orderRef = String(t.orderRef || '').toLowerCase();
+          const customerName = String(t.customerName || '').toLowerCase();
+          const customerPhone = String(t.customerPhone || '').toLowerCase();
+          const collectorName = String(t.assignedCollectorName || '').toLowerCase();
+          if (!orderRef.includes(query) && !customerName.includes(query) && !customerPhone.includes(query) && !collectorName.includes(query)) {
+            return false;
+          }
         }
         return true;
-      })
-      .sort((a, b) => ((a.type || '').toUpperCase() === 'B2B' ? -1 : 1) - ((b.type || '').toUpperCase() === 'B2B' ? -1 : 1));
-  }, [drivers, driverSegmentFilter, driverCashMgmtFilter, driverSearch]);
+      });
+  }, [reconciliation.tasks, selectedDriverFilter, taskSegmentFilter, taskFilter, taskSearch]);
 
   const exportTransactions = () => {
     if (filteredTransactions.length === 0) {
@@ -607,7 +421,7 @@ const Cash = () => {
         'SL No': index + 1,
         'Transaction ID': t._id || t.id,
         'Client / Payee': t.name,
-        'Phone Number': t.phone || (t.driverId?.phone) || '—',
+        'Phone Number': t.phone || '—',
         'Email': t.email || '—',
         'Flow Type': t.type,
         'Date & Time': dt.full,
@@ -636,7 +450,7 @@ const Cash = () => {
               Financial Audit
             </span>
           </div>
-          <p style={{ fontSize: isMobile ? '12px' : '14px', color: 'var(--text-dim)', marginTop: '4px' }}>Log, verify, and monitor B2B and B2C manual cash receipts and driver settlements</p>
+          <p style={{ fontSize: isMobile ? '12px' : '14px', color: 'var(--text-dim)', marginTop: '4px' }}>Assign, verify, and monitor B2B and B2C cash collections by Cash Collectors</p>
         </div>
 
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', width: isMobile ? '100%' : 'auto' }}>
@@ -717,7 +531,7 @@ const Cash = () => {
         </div>
       </div>
 
-      {/* Summary KPI Cards - B2B First Priority */}
+      {/* Summary KPI Cards - Cash Collector & Receipts */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: isMobile ? '12px' : '18px' }}>
         <div className="glass-card" style={{ padding: '20px', borderRadius: '20px', display: 'flex', alignItems: 'center', gap: '16px', borderTop: '3px solid #6366f1' }}>
           <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: 'rgba(99, 102, 241, 0.12)', color: '#6366f1', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -726,9 +540,9 @@ const Cash = () => {
           <div>
             <p style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', margin: 0 }}>Total B2B Cash</p>
             <h2 style={{ fontSize: '21px', fontWeight: 800, margin: '2px 0 2px', color: 'var(--text-main)' }}>
-              ₹{transactions.filter(t => (t.type || '').startsWith('B2B')).reduce((acc, t) => acc + Number(t.amount || 0), 0).toLocaleString('en-IN')}
+              ₹{transactions.filter(t => (t.type || '').startsWith('B2B') && !t.driverId).reduce((acc, t) => acc + Number(t.amount || 0), 0).toLocaleString('en-IN')}
             </h2>
-            <p style={{ fontSize: '11px', color: 'var(--text-dim)', margin: 0 }}>Manual & B2B seller receipts</p>
+            <p style={{ fontSize: '11px', color: 'var(--text-dim)', margin: 0 }}>B2B seller &amp; order receipts</p>
           </div>
         </div>
 
@@ -739,38 +553,38 @@ const Cash = () => {
           <div>
             <p style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', margin: 0 }}>Total B2C Cash</p>
             <h2 style={{ fontSize: '21px', fontWeight: 800, margin: '2px 0 2px', color: 'var(--text-main)' }}>
-              ₹{transactions.filter(t => (t.type || '').startsWith('B2C')).reduce((acc, t) => acc + Number(t.amount || 0), 0).toLocaleString('en-IN')}
+              ₹{transactions.filter(t => t.type === 'B2C' && !t.driverId).reduce((acc, t) => acc + Number(t.amount || 0), 0).toLocaleString('en-IN')}
             </h2>
-            <p style={{ fontSize: '11px', color: 'var(--text-dim)', margin: 0 }}>Customer & driver collections</p>
+            <p style={{ fontSize: '11px', color: 'var(--text-dim)', margin: 0 }}>B2C customer cash receipts</p>
+          </div>
+        </div>
+
+        <div className="glass-card" style={{ padding: '20px', borderRadius: '20px', display: 'flex', alignItems: 'center', gap: '16px', borderTop: '3px solid #10b981' }}>
+          <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: 'rgba(16, 185, 129, 0.12)', color: '#10b981', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <CheckCircle2 size={24} />
+          </div>
+          <div>
+            <p style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', margin: 0 }}>Collector Collected</p>
+            <h2 style={{ fontSize: '21px', fontWeight: 800, margin: '2px 0 2px', color: '#10b981' }}>
+              ₹{Number(reconciliation.summary.totalCashCollected || 0).toLocaleString('en-IN')}
+            </h2>
+            <p style={{ fontSize: '11px', color: 'var(--text-dim)', margin: 0 }}>
+              {reconciliation.summary.completedCount || 0} completed order tasks
+            </p>
           </div>
         </div>
 
         <div className="glass-card" style={{ padding: '20px', borderRadius: '20px', display: 'flex', alignItems: 'center', gap: '16px', borderTop: '3px solid #f59e0b' }}>
           <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: 'rgba(245, 158, 11, 0.12)', color: '#f59e0b', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-            <ShieldCheck size={24} />
+            <Clock size={24} />
           </div>
           <div>
-            <p style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', margin: 0 }}>Pending Deposits</p>
+            <p style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', margin: 0 }}>Pending Order Cash</p>
             <h2 style={{ fontSize: '21px', fontWeight: 800, margin: '2px 0 2px', color: '#f59e0b' }}>
-              ₹{pendingDeposits.reduce((acc, d) => acc + (d.amount || 0), 0).toLocaleString('en-IN')}
+              ₹{Number(reconciliation.summary.totalPendingCash || 0).toLocaleString('en-IN')}
             </h2>
             <p style={{ fontSize: '11px', color: 'var(--text-dim)', margin: 0 }}>
-              {pendingDeposits.length} {pendingDeposits.length === 1 ? 'request' : 'requests'} awaiting OTP verify
-            </p>
-          </div>
-        </div>
-
-        <div className="glass-card" style={{ padding: '20px', borderRadius: '20px', display: 'flex', alignItems: 'center', gap: '16px', borderTop: '3px solid #a855f7' }}>
-          <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: 'rgba(168, 85, 247, 0.12)', color: '#a855f7', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-            <Wallet size={24} />
-          </div>
-          <div>
-            <p style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', margin: 0 }}>Driver Wallets (B2B & B2C)</p>
-            <h2 style={{ fontSize: '21px', fontWeight: 800, margin: '2px 0 2px', color: 'var(--text-main)' }}>
-              ₹{drivers.reduce((acc, d) => acc + (Number(d.wallet) > 0 ? Number(d.wallet) : 0), 0).toLocaleString('en-IN')}
-            </h2>
-            <p style={{ fontSize: '11px', color: 'var(--text-dim)', margin: 0 }}>
-              {drivers.filter(d => (d.wallet || 0) > 0).length} active driver wallets
+              {reconciliation.summary.collectionProgress || 0}% collected overall
             </p>
           </div>
         </div>
@@ -789,21 +603,14 @@ const Cash = () => {
           { id: 'all', label: 'All Sections', badge: null, badgeColor: 'var(--primary)' },
           {
             id: 'reconciliation',
-            label: 'Order Reconciliation',
+            label: 'Cash Collector Reconciliation',
             badge: (reconciliation.summary.pendingCount || 0) + (reconciliation.summary.partialCount || 0),
             badgeLabel: 'pending',
             badgeColor: '#6366f1'
           },
           {
-            id: 'wallets',
-            label: 'Driver Wallets & Deposits',
-            badge: pendingDeposits.length > 0 ? pendingDeposits.length : drivers.filter(d => (d.wallet || 0) > 0).length,
-            badgeLabel: pendingDeposits.length > 0 ? 'OTP pending' : 'active',
-            badgeColor: pendingDeposits.length > 0 ? '#f59e0b' : '#a855f7'
-          },
-          {
             id: 'history',
-            label: 'Cash Logs',
+            label: 'Cash Collection History',
             badge: filteredTransactions.length,
             badgeLabel: 'logs',
             badgeColor: '#22c55e'
@@ -906,7 +713,7 @@ const Cash = () => {
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '12.5px' }}>
             <thead>
               <tr style={{ background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid var(--glass-border)' }}>
-                <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Collector / Driver</th>
+                <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Cash Collector</th>
                 <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Tasks</th>
                 <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Expected</th>
                 <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Collected</th>
@@ -916,9 +723,9 @@ const Cash = () => {
               </tr>
             </thead>
             <tbody>
-              {reconciliation.collectorSummaries.filter(cs => selectedDriverFilter === 'All' || cs.collectorId === selectedDriverFilter).length === 0 ? (
+              {cashCollectorSummaries.filter(cs => selectedDriverFilter === 'All' || cs.collectorId === selectedDriverFilter).length === 0 ? (
                 <tr><td colSpan={7} style={{ padding: '18px', textAlign: 'center', color: 'var(--text-dim)' }}>No assigned cash collection tasks yet.</td></tr>
-              ) : reconciliation.collectorSummaries.filter(cs => selectedDriverFilter === 'All' || cs.collectorId === selectedDriverFilter).map(cs => {
+              ) : cashCollectorSummaries.filter(cs => selectedDriverFilter === 'All' || cs.collectorId === selectedDriverFilter).map(cs => {
                 const isSelectedCollector = selectedDriverFilter === cs.collectorId;
                 return (
                 <tr
@@ -1005,10 +812,10 @@ const Cash = () => {
               value={selectedDriverFilter}
               onChange={(e) => setSelectedDriverFilter(e.target.value)}
             >
-              <option value="All">All Drivers & Collectors</option>
-              {reconciliation.collectorSummaries.map(cs => (
+              <option value="All">All Cash Collectors</option>
+              {cashCollectorSummaries.map(cs => (
                 <option key={cs.collectorId} value={cs.collectorId}>
-                  {cs.name} ({cs.role})
+                  {cs.name} ({cs.type})
                 </option>
               ))}
             </select>
@@ -1105,13 +912,13 @@ const Cash = () => {
                                 name: t.customerName || '',
                                 phone: t.customerPhone || '',
                                 orderId: t._id,
-                                collectorKey: t.assignedCollectorId ? `${t.assignedRole === 'Driver' ? 'driver' : 'cash_collector'}:${t.assignedCollectorId}` : ''
+                                collectorKey: t.assignedCollectorId ? `cash_collector:${t.assignedCollectorId}` : ''
                               });
                               setShowForm(true);
                             }}
                             style={{ padding: '4px 8px', borderRadius: '7px', border: '1px solid rgba(99,102,241,0.35)', background: 'rgba(99,102,241,0.12)', color: '#818cf8', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
                           >
-                            {t.assignedCollectorId ? 'Reassign' : 'Assign Driver'}
+                            {t.assignedCollectorId ? 'Reassign' : 'Assign Collector'}
                           </button>
                         )}
                         <button
@@ -1159,261 +966,6 @@ const Cash = () => {
             )}
           </div>
         </div>
-      )}
-
-      {/* Pending Deposit Requests Section */}
-      {(activeSection === 'all' || activeSection === 'wallets') && pendingDeposits.length > 0 && (
-        <div className="glass-card" style={{ borderRadius: '24px', overflow: 'hidden', border: '1px solid rgba(245, 158, 11, 0.35)' }}>
-          <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', background: 'rgba(245, 158, 11, 0.06)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Clock size={20} style={{ color: '#f59e0b' }} />
-              <div>
-                <h3 style={{ fontSize: '17px', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>Pending Driver Deposit Requests</h3>
-                <p style={{ fontSize: '12px', color: 'var(--text-dim)', margin: '2px 0 0' }}>Verify the 6-digit OTP shown in the driver&apos;s app to settle their cash deposit</p>
-              </div>
-            </div>
-            <span style={{ padding: '4px 12px', borderRadius: '16px', background: '#f59e0b', color: '#000', fontSize: '11.5px', fontWeight: 800 }}>
-              {pendingDeposits.length} Action Required
-            </span>
-          </div>
-          <div style={{ overflowX: 'auto' }} className="custom-scrollbar">
-            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '700px' }}>
-              <thead>
-                <tr style={{ background: 'var(--card-bg)' }}>
-                  <th style={{ padding: '14px 24px', textAlign: 'left', fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>Driver</th>
-                  <th style={{ padding: '14px 24px', textAlign: 'left', fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>Requested Amount</th>
-                  <th style={{ padding: '14px 24px', textAlign: 'center', fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>OTP Code</th>
-                  <th style={{ padding: '14px 24px', textAlign: 'left', fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>Time</th>
-                  <th style={{ padding: '14px 24px', textAlign: 'right', fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pendingDeposits.map(deposit => {
-                  const driver = deposit.driverId || {};
-                  return (
-                    <tr key={deposit._id} style={{ borderBottom: '1px solid var(--glass-border)' }}>
-                      <td style={{ padding: '16px 24px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                          <div style={{
-                            width: '38px', height: '38px', borderRadius: '50%',
-                            background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800
-                          }}>
-                            {driver.name ? driver.name[0] : '?'}
-                          </div>
-                          <div>
-                            <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-main)' }}>{driver.name || 'Unknown Driver'}</div>
-                            <div style={{ fontSize: '12px', color: 'var(--text-dim)' }}>{driver.phone || 'N/A'}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td style={{ padding: '16px 24px' }}>
-                        <div style={{ fontSize: '16px', fontWeight: 800, color: '#f59e0b' }}>
-                          ₹{Number(deposit.amount || 0).toLocaleString('en-IN')}
-                        </div>
-                      </td>
-                      <td style={{ padding: '16px 24px', textAlign: 'center' }}>
-                        <div style={{ padding: '6px 14px', background: 'rgba(99, 102, 241, 0.1)', color: 'var(--primary)', borderRadius: '8px', fontSize: '15px', fontWeight: 900, letterSpacing: '2px', display: 'inline-block', fontFamily: 'monospace' }}>
-                          {deposit.otp}
-                        </div>
-                      </td>
-                      <td style={{ padding: '16px 24px' }}>
-                        <div style={{ fontSize: '12.5px', color: 'var(--text-dim)' }}>
-                          {new Date(deposit.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                          <div style={{ fontSize: '11px' }}>{new Date(deposit.createdAt).toLocaleDateString()}</div>
-                        </div>
-                      </td>
-                      <td style={{ padding: '16px 24px', textAlign: 'right' }}>
-                        <button
-                          onClick={() => handleCollectClick(driver, deposit)}
-                          className="btn-primary"
-                          style={{
-                            padding: '8px 18px', borderRadius: '12px', border: 'none',
-                            background: '#22c55e', color: '#ffffff',
-                            fontWeight: 700, fontSize: '12.5px', cursor: 'pointer',
-                            boxShadow: '0 4px 12px rgba(34, 197, 94, 0.3)',
-                            display: 'inline-flex', alignItems: 'center', gap: '6px'
-                          }}
-                        >
-                          <CheckCircle2 size={15} /> Verify & Settle
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* Driver Wallet Balances Section */}
-      {(activeSection === 'all' || activeSection === 'wallets') && (
-      <div className="glass-card" style={{ borderRadius: '24px', overflow: 'hidden' }}>
-        <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <div style={{ width: '38px', height: '38px', borderRadius: '12px', background: 'rgba(168, 85, 247, 0.12)', color: '#a855f7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Smartphone size={18} />
-            </div>
-            <div>
-              <h3 style={{ fontSize: '17px', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>Driver Wallet Balances (B2B & B2C Cash in Hand)</h3>
-              <p style={{ fontSize: '12px', color: 'var(--text-dim)', margin: '2px 0 0' }}>Collect physical cash from drivers via OTP verification</p>
-            </div>
-          </div>
-          <span style={{ padding: '4px 12px', borderRadius: '999px', fontSize: '12px', fontWeight: 700, background: 'rgba(168, 85, 247, 0.12)', color: '#a855f7' }}>
-            {filteredWalletDrivers.length} active {filteredWalletDrivers.length === 1 ? 'wallet' : 'wallets'}
-          </span>
-        </div>
-        <div style={{ padding: '12px 24px', borderBottom: '1px solid var(--glass-border)', background: 'rgba(255,255,255,0.015)', display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-          <div style={{ position: 'relative', flex: isMobile ? '1 1 100%' : '1 1 220px', maxWidth: isMobile ? '100%' : '260px' }}>
-            <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-dim)' }} />
-            <input
-              type="text"
-              placeholder="Search driver, phone, vehicle..."
-              value={driverSearch}
-              onChange={(e) => setDriverSearch(e.target.value)}
-              className="input-field"
-              style={{ padding: '7px 26px 7px 32px', minHeight: 'auto', fontSize: '12px', width: '100%', boxSizing: 'border-box' }}
-            />
-            {driverSearch && (
-              <button
-                type="button"
-                onClick={() => setDriverSearch('')}
-                style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}
-              >
-                <X size={12} />
-              </button>
-            )}
-          </div>
-          <select
-            value={driverSegmentFilter}
-            onChange={(e) => setDriverSegmentFilter(e.target.value)}
-            className="input-field"
-            style={{ padding: '7px 10px', minHeight: 'auto', fontSize: '12px', width: isMobile ? '100%' : 'auto' }}
-          >
-            <option value="All">All Segments</option>
-            <option value="B2B">B2B Logistics</option>
-            <option value="B2C">B2C Logistics</option>
-          </select>
-          <select
-            value={driverCashMgmtFilter}
-            onChange={(e) => setDriverCashMgmtFilter(e.target.value)}
-            className="input-field"
-            style={{ padding: '7px 10px', minHeight: 'auto', fontSize: '12px', width: isMobile ? '100%' : 'auto' }}
-          >
-            <option value="All">All Cash Mgmt</option>
-            <option value="Enabled">Cash Mgmt Enabled</option>
-            <option value="Disabled">Cash Mgmt Disabled</option>
-          </select>
-          {(driverSearch || driverSegmentFilter !== 'All' || driverCashMgmtFilter !== 'All') && (
-            <button
-              type="button"
-              onClick={() => {
-                setDriverSearch('');
-                setDriverSegmentFilter('All');
-                setDriverCashMgmtFilter('All');
-              }}
-              style={{
-                padding: '7px 10px', borderRadius: '10px', fontSize: '12px', fontWeight: 700,
-                border: '1px solid var(--glass-border)', background: 'transparent',
-                color: 'var(--text-dim)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px'
-              }}
-            >
-              <X size={12} /> Clear
-            </button>
-          )}
-        </div>
-        <div style={{ overflowX: 'auto' }} className="custom-scrollbar">
-          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '700px' }}>
-            <thead>
-              <tr style={{ background: 'var(--card-bg)' }}>
-                <th style={{ padding: '14px 24px', textAlign: 'left', fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>Driver Details</th>
-                <th style={{ padding: '14px 24px', textAlign: 'left', fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>Segment</th>
-                <th style={{ padding: '14px 24px', textAlign: 'left', fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>Vehicle Details</th>
-                <th style={{ padding: '14px 24px', textAlign: 'center', fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>Cash in Wallet</th>
-                <th style={{ padding: '14px 24px', textAlign: 'right', fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredWalletDrivers.length === 0 ? (
-                <tr>
-                  <td colSpan="5" style={{ padding: '40px', textAlign: 'center', color: 'var(--text-dim)', fontSize: '14px' }}>
-                    {(driverSearch || driverSegmentFilter !== 'All' || driverCashMgmtFilter !== 'All')
-                      ? 'No driver wallets match the selected filters.'
-                      : 'No pending driver cash in hand. All driver wallets settled!'}
-                  </td>
-                </tr>
-              ) : filteredWalletDrivers.map(driver => {
-                  const isB2BDriver = (driver.type || '').toUpperCase() === 'B2B';
-                  return (
-                <tr key={driver._id} style={{ borderBottom: '1px solid var(--glass-border)' }}>
-                  <td style={{ padding: '16px 24px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <div style={{
-                        width: '38px', height: '38px', borderRadius: '50%',
-                        background: isB2BDriver ? 'rgba(99, 102, 241, 0.15)' : 'rgba(236, 72, 153, 0.15)',
-                        color: isB2BDriver ? '#6366f1' : '#ec4899',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800
-                      }}>
-                        {driver.name ? driver.name[0] : '?'}
-                      </div>
-                      <div>
-                        <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-main)' }}>{driver.name}</div>
-                        <div style={{ fontSize: '12px', color: 'var(--text-dim)' }}>{driver.phone}</div>
-                        {driver.cashManagement ? (
-                          <div style={{ fontSize: '10px', color: '#22c55e', fontWeight: 800, marginTop: '2px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                            <ShieldCheck size={10} /> CASH MGMT ENABLED
-                          </div>
-                        ) : (
-                          <div style={{ fontSize: '10px', color: '#94a3b8', fontWeight: 700, marginTop: '2px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                            <AlertCircle size={10} /> CASH MGMT DISABLED
-                          </div>
-                        )}
-                        {pendingDeposits.some(d => (d.driverId?._id || d.driverId) === driver._id) && (
-                          <div style={{ fontSize: '10px', color: '#f59e0b', fontWeight: 800, marginTop: '2px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                            <ArrowDownLeft size={10} /> PENDING SETTLEMENT (₹{pendingDeposits.find(d => (d.driverId?._id || d.driverId) === driver._id)?.amount || 0})
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </td>
-                  <td style={{ padding: '16px 24px' }}>
-                    <span style={{
-                      padding: '3px 10px', borderRadius: '12px', fontSize: '10px', fontWeight: 800, textTransform: 'uppercase',
-                      background: isB2BDriver ? 'rgba(99, 102, 241, 0.15)' : 'rgba(236, 72, 153, 0.15)',
-                      color: isB2BDriver ? '#6366f1' : '#ec4899'
-                    }}>
-                      {isB2BDriver ? 'B2B Logistics' : 'B2C Logistics'}
-                    </span>
-                  </td>
-                  <td style={{ padding: '16px 24px' }}>
-                    <div style={{ fontSize: '13px', color: 'var(--text-dim)' }}>{driver.vehicleDetails || 'Standard Delivery'}</div>
-                  </td>
-                  <td style={{ padding: '16px 24px', textAlign: 'center' }}>
-                    <div style={{ fontSize: '16px', fontWeight: 800, color: '#f59e0b' }}>
-                      ₹{Number(driver.wallet || 0).toLocaleString('en-IN')}
-                    </div>
-                  </td>
-                  <td style={{ padding: '16px 24px', textAlign: 'right' }}>
-                    <button
-                      onClick={() => handleCollectClick(driver)}
-                      className="btn-primary"
-                      style={{
-                        padding: '6px 14px', borderRadius: '10px', border: 'none',
-                        background: 'rgba(99, 102, 241, 0.12)', color: 'var(--primary)',
-                        fontWeight: 700, fontSize: '12px', cursor: 'pointer'
-                      }}
-                    >
-                      Collect Cash
-                    </button>
-                  </td>
-                </tr>
-              );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
       )}
 
       {/* Transactions & Cash Collection Logs Section */}
@@ -1541,7 +1093,6 @@ const Cash = () => {
             <option value="All">All Flow Types</option>
             <option value="B2B">B2B Sellers / Clients</option>
             <option value="B2C">B2C Customers</option>
-            <option value="B2C (Driver)">B2C Driver Collections</option>
           </select>
 
           {/* Status Filter */}
@@ -1637,7 +1188,7 @@ const Cash = () => {
               {searchTerm || filterType !== 'All' || statusFilter !== 'All' || paymentMethodFilter !== 'All' || dateFrom || dateTo || locationFilter !== 'All' ? 'No matching logs found' : 'No Transactions Yet'}
             </h4>
             <p style={{ color: 'var(--text-dim)', fontSize: '13px', maxWidth: '340px', margin: '0 auto' }}>
-              {searchTerm || filterType !== 'All' || statusFilter !== 'All' || paymentMethodFilter !== 'All' || dateFrom || dateTo || locationFilter !== 'All' ? 'Try adjusting your search query or filter options.' : 'Manual cash receipts and driver settlements will automatically appear in this audit log.'}
+              {searchTerm || filterType !== 'All' || statusFilter !== 'All' || paymentMethodFilter !== 'All' || dateFrom || dateTo || locationFilter !== 'All' ? 'Try adjusting your search query or filter options.' : 'Assigned Cash Collector collections and manual cash receipts will automatically appear in this audit log.'}
             </p>
           </div>
         ) : viewMode === 'table' ? (
@@ -1658,10 +1209,8 @@ const Cash = () => {
                 {filteredTransactions.map((t) => {
                   const txId = t._id || t.id;
                   const isB2B = t.type === 'B2B';
-                  const isDriver = t.type === 'B2C (Driver)' || t.type === 'B2C Driver';
                   const dt = formatDateTime(t.date || t.createdAt);
                   const statusBadge = getStatusBadge(t.status);
-                  const locName = t.locationName || t.location?.city || '';
 
                   return (
                     <tr key={txId} style={{ borderBottom: '1px solid var(--glass-border)' }} className="table-row-hover hover-row">
@@ -1669,24 +1218,19 @@ const Cash = () => {
                         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                           <div style={{
                             width: '38px', height: '38px', borderRadius: '12px',
-                            background: isB2B ? 'rgba(99, 102, 241, 0.12)' : (isDriver ? 'rgba(245, 158, 11, 0.12)' : 'rgba(236, 72, 153, 0.12)'),
-                            color: isB2B ? '#6366f1' : (isDriver ? '#f59e0b' : '#ec4899'),
+                            background: isB2B ? 'rgba(99, 102, 241, 0.12)' : 'rgba(236, 72, 153, 0.12)',
+                            color: isB2B ? '#6366f1' : '#ec4899',
                             display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800,
                             flexShrink: 0
                           }}>
-                            {t.name ? t.name[0] : (isDriver ? 'D' : 'C')}
+                            {t.name ? t.name[0] : 'C'}
                           </div>
                           <div>
                             <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                               <span>{t.name}</span>
-                              {t.driverId && (
-                                <span style={{ fontSize: '10px', padding: '1px 6px', borderRadius: '6px', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', fontWeight: 800 }}>
-                                  Driver
-                                </span>
-                              )}
                             </div>
                             <div style={{ fontSize: '12px', color: 'var(--text-dim)' }}>
-                              {t.phone || (t.driverId?.phone) || 'No phone'}
+                              {t.phone || 'No phone'}
                             </div>
                           </div>
                         </div>
@@ -1695,8 +1239,8 @@ const Cash = () => {
                       <td style={{ padding: '16px 16px' }}>
                         <span style={{
                           padding: '3px 10px', borderRadius: '12px', fontSize: '10.5px', fontWeight: 800,
-                          background: isB2B ? 'rgba(99, 102, 241, 0.12)' : (isDriver ? 'rgba(245, 158, 11, 0.12)' : 'rgba(236, 72, 153, 0.12)'),
-                          color: isB2B ? '#6366f1' : (isDriver ? '#f59e0b' : '#ec4899')
+                          background: isB2B ? 'rgba(99, 102, 241, 0.12)' : 'rgba(236, 72, 153, 0.12)',
+                          color: isB2B ? '#6366f1' : '#ec4899'
                         }}>
                           {t.type}
                         </span>
@@ -1776,10 +1320,8 @@ const Cash = () => {
               {filteredTransactions.map((t) => {
                 const txId = t._id || t.id;
                 const isB2B = t.type === 'B2B';
-                const isDriver = t.type === 'B2C (Driver)' || t.type === 'B2C Driver';
                 const dt = formatDateTime(t.date || t.createdAt);
                 const statusBadge = getStatusBadge(t.status);
-                const locName = t.locationName || t.location?.city || '';
 
                 return (
                   <div
@@ -1798,23 +1340,18 @@ const Cash = () => {
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                         <div style={{
                           width: '36px', height: '36px', borderRadius: '10px',
-                          background: isB2B ? 'rgba(99, 102, 241, 0.15)' : (isDriver ? 'rgba(245, 158, 11, 0.15)' : 'rgba(236, 72, 153, 0.15)'),
-                          color: isB2B ? '#6366f1' : (isDriver ? '#f59e0b' : '#ec4899'),
+                          background: isB2B ? 'rgba(99, 102, 241, 0.15)' : 'rgba(236, 72, 153, 0.15)',
+                          color: isB2B ? '#6366f1' : '#ec4899',
                           display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800
                         }}>
-                          {t.name ? t.name[0] : (isDriver ? 'D' : 'C')}
+                          {t.name ? t.name[0] : 'C'}
                         </div>
                         <div>
                           <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                             <span>{t.name}</span>
-                            {t.driverId && (
-                              <span style={{ fontSize: '9.5px', padding: '1px 5px', borderRadius: '5px', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', fontWeight: 800 }}>
-                                Driver
-                              </span>
-                            )}
                           </div>
                           <div style={{ fontSize: '11.5px', color: 'var(--text-dim)' }}>
-                            {t.phone || (t.driverId?.phone) || 'No phone'}
+                            {t.phone || 'No phone'}
                           </div>
                         </div>
                       </div>
@@ -1822,8 +1359,8 @@ const Cash = () => {
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px' }}>
                         <span style={{
                           padding: '3px 8px', borderRadius: '10px', fontSize: '10px', fontWeight: 800,
-                          background: isB2B ? 'rgba(99, 102, 241, 0.15)' : (isDriver ? 'rgba(245, 158, 11, 0.15)' : 'rgba(236, 72, 153, 0.15)'),
-                          color: isB2B ? '#6366f1' : (isDriver ? '#f59e0b' : '#ec4899')
+                          background: isB2B ? 'rgba(99, 102, 241, 0.15)' : 'rgba(236, 72, 153, 0.15)',
+                          color: isB2B ? '#6366f1' : '#ec4899'
                         }}>
                           {t.type}
                         </span>
@@ -1952,7 +1489,7 @@ const Cash = () => {
                 <div style={{ padding: '12px', background: 'var(--glass-bg)', borderRadius: '12px', border: '1px solid var(--glass-border)' }}>
                   <span style={{ fontSize: '10.5px', color: 'var(--text-dim)', textTransform: 'uppercase', fontWeight: 700, display: 'block' }}>Client / Payee</span>
                   <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-main)', marginTop: '2px', display: 'block' }}>{viewingTransaction.name}</span>
-                  <span style={{ fontSize: '11.5px', color: 'var(--text-dim)' }}>{viewingTransaction.phone || (viewingTransaction.driverId?.phone) || '—'}</span>
+                  <span style={{ fontSize: '11.5px', color: 'var(--text-dim)' }}>{viewingTransaction.phone || '—'}</span>
                 </div>
 
                 <div style={{ padding: '12px', background: 'var(--glass-bg)', borderRadius: '12px', border: '1px solid var(--glass-border)' }}>
@@ -1979,15 +1516,6 @@ const Cash = () => {
                   </span>
                 </div>
               </div>
-
-              {viewingTransaction.driverId && (
-                <div style={{ padding: '12px', background: 'var(--glass-bg)', borderRadius: '12px', border: '1px solid var(--glass-border)' }}>
-                  <span style={{ fontSize: '10.5px', color: 'var(--text-dim)', textTransform: 'uppercase', fontWeight: 700, display: 'block' }}>Linked Driver Account</span>
-                  <span style={{ fontSize: '12.5px', color: 'var(--text-main)', fontWeight: 700, marginTop: '2px', display: 'block' }}>
-                    {viewingTransaction.driverId.name || 'Driver'} {viewingTransaction.driverId.phone ? `(${viewingTransaction.driverId.phone})` : ''}
-                  </span>
-                </div>
-              )}
 
               {viewingTransaction.description && (
                 <div style={{ padding: '12px', background: 'var(--glass-bg)', borderRadius: '12px', border: '1px solid var(--glass-border)' }}>
@@ -2159,13 +1687,13 @@ const Cash = () => {
                     </div>
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Logistics Verification</label>
+                      <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Collector Verification</label>
                       <div style={{ position: 'relative' }}>
                         <ShieldCheck size={14} style={{ position: 'absolute', left: '12px', top: '12px', color: '#6366f1' }} />
                         <input
                           className="input-field"
                           style={{ paddingLeft: '36px', height: '38px', fontSize: '13px' }}
-                          placeholder="Enter Driver OTP"
+                          placeholder="Enter Verification OTP"
                           required={!formData.orderId && !editId}
                           value={formData.otp}
                           onChange={e => setFormData({ ...formData, otp: e.target.value })}
@@ -2212,12 +1740,7 @@ const Cash = () => {
                           value={formData.collectorKey || ''}
                           onChange={e => setFormData({ ...formData, collectorKey: e.target.value })}
                         >
-                          <option value="">-- Select Driver or Cash Collector --</option>
-                          {(drivers || []).map(d => (
-                            <option key={`drv_${d._id}`} value={`driver:${d._id}`}>
-                              Driver: {d.name} ({String(d.type || 'b2c').toUpperCase()}) • {d.phone} {d.cashManagement ? '✓ Cash Mgmt' : ''}
-                            </option>
-                          ))}
+                          <option value="">-- Select Cash Collector --</option>
                           {(reconciliation.collectors || []).map(c => (
                             <option key={`cc_${c._id}`} value={`cash_collector:${c._id}`}>
                               Cash Collector: {c.name} ({c.type || 'B2B'}) {c.phone ? `• ${c.phone}` : ''}
@@ -2291,115 +1814,6 @@ const Cash = () => {
                 {loading ? <Loader2 className="animate-spin" size={18} /> : <><CheckCircle2 size={16} /> {editId ? 'Update Transaction' : 'Record Transaction'}</>}
               </button>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* Payment Collection OTP Modal with Input & Auto-fill */}
-      {showCollectModal && (
-        <div style={{
-          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.85)',
-          backdropFilter: 'blur(16px)', display: 'flex', alignItems: 'center',
-          justifyContent: 'center', zIndex: 1100, padding: '24px'
-        }}>
-          <div className="glass-card" style={{
-            width: '100%', maxWidth: '440px', borderRadius: '32px',
-            overflow: 'hidden', border: '1px solid var(--glass-border)',
-            boxShadow: '0 25px 50px -12px rgba(0,0,0,0.5)',
-            textAlign: 'center'
-          }}>
-            <div style={{ padding: '36px 32px' }}>
-              {collectSuccess ? (
-                <div className="animate-in fade-in zoom-in duration-300">
-                  <div style={{ width: '80px', height: '80px', borderRadius: '50%', background: 'rgba(34, 197, 94, 0.12)', color: '#22c55e', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
-                    <CheckCircle size={44} />
-                  </div>
-                  <h3 style={{ fontSize: '22px', fontWeight: 800, margin: '0 0 8px', color: 'var(--text-main)' }}>Payment Collected!</h3>
-                  <p style={{ color: 'var(--text-dim)', fontSize: '14px' }}>Transaction of ₹{depositAmount.toLocaleString()} from {selectedDriver?.name} has been successfully recorded and settled.</p>
-                </div>
-              ) : (
-                <>
-                  <div style={{ marginBottom: '24px' }}>
-                    <h3 style={{ fontSize: '22px', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>Verify Cash Collection</h3>
-                    <p style={{ fontSize: '14px', color: 'var(--text-dim)', marginTop: '4px' }}>
-                      Confirm payment of <span style={{ color: '#f59e0b', fontWeight: 800 }}>₹{depositAmount.toLocaleString()}</span> from {selectedDriver?.name}
-                    </p>
-                  </div>
-
-                  <div style={{ background: 'rgba(99, 102, 241, 0.06)', borderRadius: '20px', padding: '20px', marginBottom: '24px', border: '1px dashed rgba(99, 102, 241, 0.3)' }}>
-                    <p style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Expected Driver OTP</p>
-                    <div style={{ fontSize: '40px', fontWeight: 900, color: 'var(--primary)', letterSpacing: '6px', fontFamily: 'monospace' }}>
-                      {generatedOtp}
-                    </div>
-                    <p style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '6px' }}>Verify this security code with the driver</p>
-                  </div>
-
-                  {/* Input field for entering OTP */}
-                  <div style={{ marginBottom: '24px', textAlign: 'left' }}>
-                    <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.5px', display: 'block', marginBottom: '6px' }}>
-                      Enter Verification OTP
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={6}
-                      placeholder="Enter 6-digit OTP"
-                      value={enteredOtp}
-                      onChange={e => setEnteredOtp(e.target.value)}
-                      style={{
-                        width: '100%',
-                        height: '48px',
-                        borderRadius: '12px',
-                        border: '1px solid var(--glass-border)',
-                        background: 'var(--input-bg)',
-                        color: 'var(--text-main)',
-                        fontSize: '18px',
-                        fontWeight: 700,
-                        textAlign: 'center',
-                        letterSpacing: '4px',
-                        outline: 'none',
-                        boxSizing: 'border-box'
-                      }}
-                      autoFocus
-                    />
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px' }}>
-                      <span style={{ fontSize: '11px', color: 'var(--text-dim)' }}>Expected OTP: <strong style={{ color: 'var(--primary)', fontFamily: 'monospace' }}>{generatedOtp}</strong></span>
-                      <button
-                        type="button"
-                        onClick={() => setEnteredOtp(generatedOtp.toString())}
-                        style={{ background: 'none', border: 'none', color: 'var(--primary)', fontSize: '11px', fontWeight: 700, cursor: 'pointer', padding: 0 }}
-                      >
-                        Reset to Expected OTP
-                      </button>
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', gap: '12px' }}>
-                    <button
-                      type="button"
-                      onClick={() => setShowCollectModal(false)}
-                      style={{ flex: 1, height: '46px', borderRadius: '14px', border: '1px solid var(--glass-border)', background: 'transparent', color: 'var(--text-main)', fontWeight: 700, cursor: 'pointer' }}
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      onClick={verifyOtp}
-                      disabled={verifying || !enteredOtp.trim()}
-                      style={{
-                        flex: 1, height: '46px', borderRadius: '14px', border: 'none',
-                        background: enteredOtp.trim() ? '#22c55e' : '#94a3b8',
-                        color: '#fff', fontWeight: 700, cursor: enteredOtp.trim() ? 'pointer' : 'not-allowed',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
-                        boxShadow: enteredOtp.trim() ? '0 4px 15px rgba(34, 197, 94, 0.4)' : 'none',
-                        transition: 'all 0.2s'
-                      }}
-                    >
-                      {verifying ? <Loader2 className="animate-spin" size={18} /> : 'Verify & Settle'}
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
           </div>
         </div>
       )}
