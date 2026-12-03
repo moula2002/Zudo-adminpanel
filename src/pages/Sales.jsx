@@ -232,7 +232,15 @@ const Sales = () => {
     setUpdatingOrderAction(true);
     setStatus({ type: '', message: '' });
     try {
-      await api.delete(`/sales/b2b-orders/${orderId}`);
+      try {
+        await api.delete(`/sales/b2b-orders/${orderId}`);
+      } catch (primaryErr) {
+        if (primaryErr.response?.status === 404) {
+          await api.delete(`/orders/admin/${orderId}`);
+        } else {
+          throw primaryErr;
+        }
+      }
       setAllSalesOrders(prev => prev.filter(o => o._id !== orderId));
       setRepOrders(prev => prev.filter(o => o._id !== orderId));
       if (selectedSalesOrder?._id === orderId) {
