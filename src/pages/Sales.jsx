@@ -580,7 +580,6 @@ const Sales = () => {
                   <th style={{ padding: '14px 20px', textAlign: 'left', color: 'var(--text-dim)', fontSize: '11px' }}>CUSTOMER</th>
                   <th style={{ padding: '14px 20px', textAlign: 'left', color: 'var(--text-dim)', fontSize: '11px' }}>ITEMS / TOTAL</th>
                   <th style={{ padding: '14px 20px', textAlign: 'left', color: 'var(--text-dim)', fontSize: '11px' }}>PAYMENT</th>
-                  <th style={{ padding: '14px 20px', textAlign: 'left', color: 'var(--text-dim)', fontSize: '11px' }}>STATUS / DELIVERY</th>
                   <th style={{ padding: '14px 20px', textAlign: 'right', color: 'var(--text-dim)', fontSize: '11px' }}>ACTION</th>
                 </tr>
               </thead>
@@ -611,11 +610,6 @@ const Sales = () => {
                       <td style={{ padding: '14px 20px' }}>
                         <div style={{ fontSize: '12px', fontWeight: 700 }}>{ord.paymentMethod || 'COD'}</div>
                         <div style={{ fontSize: '11px', color: 'var(--text-dim)' }}>{ord.paymentStatus || 'Pending'}</div>
-                      </td>
-                      <td style={{ padding: '14px 20px' }}>
-                        <span style={{ padding: '4px 10px', borderRadius: '8px', fontSize: '11px', fontWeight: 700, background: 'var(--glass-bg)' }}>
-                          {ord.deliveryStatus || ord.orderStatus}
-                        </span>
                       </td>
                       <td style={{ padding: '14px 20px', textAlign: 'right' }}>
                         <div style={{ display: 'inline-flex', gap: '8px', alignItems: 'center' }}>
