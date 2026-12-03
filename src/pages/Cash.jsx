@@ -294,9 +294,16 @@ const Cash = () => {
     }
   };
 
-  // Filtered & Sorted Transactions (Cash Collector & manual receipts only; exclude Delivery Driver settlements)
+  // Filtered & Sorted Transactions (Cash Collector & manual receipts only; exclude Delivery Driver & Sales records)
   const filteredTransactions = useMemo(() => {
-    let result = transactions.filter(t => !(t.type === 'B2C (Driver)' || t.type === 'B2C Driver' || Boolean(t.driverId)));
+    let result = transactions.filter(t => !(
+      t.type === 'B2C (Driver)' ||
+      t.type === 'B2C Driver' ||
+      Boolean(t.driverId) ||
+      Boolean(t.salesAssociateId) ||
+      Boolean(t.placedBySalesAssociate) ||
+      String(t.source || t.module || '').toLowerCase() === 'sales'
+    ));
 
     if (filterType !== 'All') {
       if (filterType === 'B2C') {

@@ -534,6 +534,28 @@ const Sales = () => {
           </button>
         </div>
 
+        {/* Sales Financial & Payment Summary (Sales Module Only) */}
+        <div style={{ padding: '14px 24px', borderBottom: '1px solid var(--glass-border)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px', background: 'rgba(99, 102, 241, 0.03)' }}>
+          <div style={{ padding: '10px 14px', borderRadius: '12px', background: 'var(--glass-bg)', border: '1px solid var(--glass-border)' }}>
+            <div style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Total Sales Order Value</div>
+            <div style={{ fontSize: '17px', fontWeight: 800, color: 'var(--text-main)', marginTop: '2px' }}>
+              ₹{filteredSalesOrders.reduce((s, o) => s + Number(o.totalAmount || 0), 0).toLocaleString('en-IN')}
+            </div>
+          </div>
+          <div style={{ padding: '10px 14px', borderRadius: '12px', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.25)' }}>
+            <div style={{ fontSize: '10.5px', fontWeight: 700, color: '#10b981', textTransform: 'uppercase' }}>Paid / Completed</div>
+            <div style={{ fontSize: '17px', fontWeight: 800, color: '#10b981', marginTop: '2px' }}>
+              ₹{filteredSalesOrders.filter(o => ['Completed', 'Paid'].includes(o.paymentStatus)).reduce((s, o) => s + Number(o.totalAmount || 0), 0).toLocaleString('en-IN')}
+            </div>
+          </div>
+          <div style={{ padding: '10px 14px', borderRadius: '12px', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.25)' }}>
+            <div style={{ fontSize: '10.5px', fontWeight: 700, color: '#f59e0b', textTransform: 'uppercase' }}>Pending / COD Payments</div>
+            <div style={{ fontSize: '17px', fontWeight: 800, color: '#f59e0b', marginTop: '2px' }}>
+              ₹{filteredSalesOrders.filter(o => !['Completed', 'Paid', 'Cancelled'].includes(o.paymentStatus)).reduce((s, o) => s + Number(o.totalAmount || 0), 0).toLocaleString('en-IN')}
+            </div>
+          </div>
+        </div>
+
         {/* Filters */}
         <div style={{ padding: '16px 24px', borderBottom: '1px solid var(--glass-border)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px', background: 'rgba(255,255,255,0.01)' }}>
           <select
