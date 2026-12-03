@@ -1054,14 +1054,10 @@ const Sales = () => {
                     </div>
                   </div>
 
-                  {/* D. Order & Payment Details */}
+                  {/* D. Order Summary */}
                   <div style={{ padding: '16px', borderRadius: '16px', border: '1px solid var(--glass-border)', background: 'var(--card-bg)' }}>
-                    <div style={{ fontSize: '11px', fontWeight: 800, color: '#f59e0b', textTransform: 'uppercase', marginBottom: '10px' }}>Order, Payment & Delivery</div>
+                    <div style={{ fontSize: '11px', fontWeight: 800, color: '#f59e0b', textTransform: 'uppercase', marginBottom: '10px' }}>Order Summary</div>
                     <div style={{ fontSize: '13px', display: 'grid', gap: '4px' }}>
-                      <div><strong>Order Status:</strong> {ord.orderStatus}</div>
-                      <div><strong>Delivery Status:</strong> {ord.deliveryStatus || ord.orderStatus}{ord.deliveredAt ? ` (${new Date(ord.deliveredAt).toLocaleString('en-IN')})` : ''}</div>
-                      <div><strong>Payment Method:</strong> {ord.paymentMethod || 'COD'}</div>
-                      <div><strong>Payment Status:</strong> {ord.paymentStatus || 'Pending'}</div>
                       <div><strong>Total Products / Qty:</strong> {totalProds} / {totalQty}</div>
                       <div><strong>Total Amount:</strong> <span style={{ color: '#10b981', fontWeight: 800 }}>₹{Number(ord.totalAmount || 0).toLocaleString('en-IN')}</span></div>
                     </div>
