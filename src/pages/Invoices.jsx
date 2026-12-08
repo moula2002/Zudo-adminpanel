@@ -375,8 +375,9 @@ const Invoices = () => {
           ''
         ).toLowerCase();
         const invoiceNum = (inv.invoiceNumber || '').toLowerCase();
+        const serialNum = String(inv.serialNumber || '').toLowerCase();
         const orderNum = String(inv.orderNumber || primaryOrder?.orderNumber || primaryOrder?.orderId || '').toLowerCase();
-        return buyerName.includes(term) || sellerName.includes(term) || invoiceNum.includes(term) || orderNum.includes(term);
+        return buyerName.includes(term) || sellerName.includes(term) || invoiceNum.includes(term) || serialNum.includes(term) || orderNum.includes(term);
       });
     }
 
@@ -488,18 +489,25 @@ const Invoices = () => {
         const customerName = primaryOrder?.userId?.businessName || primaryOrder?.userId?.companyName || primaryOrder?.shippingAddress?.name || primaryOrder?.userId?.name || 'Customer';
         const sellerName = inv.sellerName || inv.sellerId?.businessName || inv.sellerId?.storeName || inv.sellerId?.name || 'Seller';
 
+        const fmtDate = (val) => {
+          if (!val) return '—';
+          const d = new Date(val);
+          return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString();
+        };
+
         return {
+          'S.No': inv.serialNumber || '—',
           'Invoice ID': inv.invoiceNumber || orderIdVal,
           'Seller': sellerName,
-          'Customer / Buyer': customerName,
-          'Invoice Date': new Date(inv.createdAt).toLocaleDateString(),
-          'Start Date': new Date(inv.startDate).toLocaleDateString(),
-          'End Date': new Date(inv.endDate).toLocaleDateString(),
-          'Order ID': orderIdVal,
+          'Customer / Buyer': primaryOrder ? customerName : 'Manual Upload',
+          'Upload Date': fmtDate(inv.createdAt),
+          'Start Date': fmtDate(inv.startDate),
+          'End Date': fmtDate(inv.endDate),
+          'Order ID': primaryOrder ? orderIdVal : '—',
           'Amount': `₹${inv.totalAmount || 0}`,
-          'Invoice Type': 'Seller Generated Invoice',
+          'Invoice Type': inv.serialNumber && !primaryOrder ? 'Manual Seller Invoice' : 'Seller Generated Invoice',
           'Status': inv.status || 'Pending',
-          'Attached Images': inv.imageCount || (inv.hasInvoiceImage ? 1 : 0)
+          'Attached Files': inv.imageCount || (inv.hasInvoiceImage ? 1 : 0)
         };
       });
 
@@ -1325,6 +1333,14 @@ const Invoices = () => {
                     ? `#${String(inv.orderNumber).padStart(5, '0')}`
                     : (primaryOrder?.orderNumber ? `#${String(primaryOrder.orderNumber).padStart(5, '0')}` : (inv.invoiceNumber ? `#${inv.invoiceNumber}` : '—'));
                   const imageCount = inv.detailedImages?.length || inv.images?.length || inv.imageCount || (inv.hasInvoiceImage ? 1 : 0);
+                  const formatAdminDate = (val) => {
+                    if (!val) return '—';
+                    const d = new Date(val);
+                    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString();
+                  };
+                  const periodDisplay = (!inv.startDate && !inv.endDate)
+                    ? '—'
+                    : `${formatAdminDate(inv.startDate)} - ${formatAdminDate(inv.endDate)}`;
 
                   return (
                     <tr key={inv._id} style={{ borderBottom: '1px solid var(--glass-border)' }} className="table-row-hover hover-row">
@@ -1332,7 +1348,11 @@ const Invoices = () => {
                         <div style={{ fontWeight: 700, fontSize: '13px', color: 'var(--primary)', fontFamily: 'monospace' }}>
                           {inv.invoiceNumber || orderDisplayId}
                         </div>
-                        {inv.invoiceNumber && (
+                        {inv.serialNumber ? (
+                          <div style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '2px' }}>
+                            S.No: {inv.serialNumber}
+                          </div>
+                        ) : inv.invoiceNumber && primaryOrder && (
                           <div style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '2px' }}>
                             Order: {orderDisplayId}
                           </div>
@@ -1350,25 +1370,25 @@ const Invoices = () => {
                             color: '#3b82f6',
                             fontWeight: 700
                           }}>
-                            {imageCount} {imageCount === 1 ? 'image' : 'images'}
+                            {imageCount} {imageCount === 1 ? 'file' : 'files'}
                           </span>
                         )}
                       </td>
                       <td style={{ padding: '16px 24px' }}>
                         <div style={{ fontWeight: 600, fontSize: '14px', color: 'var(--text-main)' }}>
-                          {customerName}
+                          {sellerName}
                         </div>
                         <div style={{ fontSize: '12px', color: 'var(--text-dim)', marginTop: '2px' }}>
-                          Seller: {sellerName}
+                          {primaryOrder ? `Buyer: ${customerName}` : 'Manual Invoice Upload'}
                         </div>
                       </td>
                       <td style={{ padding: '16px 24px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: 'var(--text-dim)' }}>
                           <Calendar size={14} />
-                          {new Date(inv.createdAt).toLocaleDateString()}
+                          {formatAdminDate(inv.createdAt)}
                         </div>
                         <div style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '4px' }}>
-                          {new Date(inv.startDate).toLocaleDateString()} - {new Date(inv.endDate).toLocaleDateString()}
+                          Period: {periodDisplay}
                         </div>
                       </td>
                       <td style={{ padding: '16px 24px' }}>
@@ -2377,12 +2397,17 @@ const Invoices = () => {
               </div>
 
               <div style={{ padding: '16px', background: 'rgba(255,255,255,0.03)', borderRadius: '16px', border: '1px solid var(--border-color)' }}>
-                <span style={{ fontSize: '11px', color: 'var(--text-dim)', display: 'block', textTransform: 'uppercase', fontWeight: 700 }}>Date Range & Order</span>
+                <span style={{ fontSize: '11px', color: 'var(--text-dim)', display: 'block', textTransform: 'uppercase', fontWeight: 700 }}>Dates & Reference</span>
                 <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-main)', marginTop: '4px' }}>
-                  {new Date(selectedSellerInvoice.startDate).toLocaleDateString()} - {new Date(selectedSellerInvoice.endDate).toLocaleDateString()}
+                  Start: {selectedSellerInvoice.startDate ? new Date(selectedSellerInvoice.startDate).toLocaleDateString() : '—'} | End: {selectedSellerInvoice.endDate ? new Date(selectedSellerInvoice.endDate).toLocaleDateString() : '—'}
+                </div>
+                <div style={{ fontSize: '12px', color: 'var(--text-dim)', marginTop: '2px' }}>
+                  Uploaded: {selectedSellerInvoice.createdAt ? new Date(selectedSellerInvoice.createdAt).toLocaleString() : '—'}
                 </div>
                 <div style={{ fontSize: '12px', color: 'var(--primary)', marginTop: '2px', fontWeight: 600 }}>
-                  Order #{String(selectedSellerInvoice.orderNumber || selectedSellerInvoice.orderId?.orderNumber || selectedSellerInvoice.orders?.[0]?.orderNumber || selectedSellerInvoice.orderId?.orderId || selectedSellerInvoice.invoiceNumber || '—').padStart(5, '0')}
+                  {selectedSellerInvoice.serialNumber
+                    ? `S.No: ${selectedSellerInvoice.serialNumber} • Invoice: ${selectedSellerInvoice.invoiceNumber}`
+                    : `Order #${String(selectedSellerInvoice.orderNumber || selectedSellerInvoice.orderId?.orderNumber || selectedSellerInvoice.orders?.[0]?.orderNumber || selectedSellerInvoice.orderId?.orderId || selectedSellerInvoice.invoiceNumber || '—').padStart(5, '0')}`}
                 </div>
               </div>
 
@@ -2427,6 +2452,34 @@ const Invoices = () => {
                   {(selectedSellerInvoice.detailedImages || selectedSellerInvoice.images).map((imgDoc, idx) => {
                     const imgBlobUrl = sellerImageBlobs[selectedSellerInvoice._id]?.[imgDoc._id];
                     const isLoading = sellerImageLoading[`${selectedSellerInvoice._id}_${imgDoc._id}`];
+                    const docIsPdf = (imgDoc.mimeType || imgDoc.fileType || '').toLowerCase() === 'application/pdf' ||
+                      (imgDoc.originalName || imgDoc.filename || '').toLowerCase().endsWith('.pdf');
+                    const downloadFileName = imgDoc.originalName || imgDoc.filename || `invoice-${selectedSellerInvoice.invoiceNumber || selectedSellerInvoice._id}-${idx + 1}${docIsPdf ? '.pdf' : '.jpg'}`;
+
+                    const handleTriggerFileDownload = async () => {
+                      if (imgBlobUrl) {
+                        const a = document.createElement('a');
+                        a.href = imgBlobUrl;
+                        a.download = downloadFileName;
+                        document.body.appendChild(a);
+                        a.click();
+                        a.remove();
+                        return;
+                      }
+                      try {
+                        const res = await api.get(`/seller-invoices/${selectedSellerInvoice._id}/images/${imgDoc._id}?download=1`, { responseType: 'blob' });
+                        const url = URL.createObjectURL(res.data);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = downloadFileName;
+                        document.body.appendChild(a);
+                        a.click();
+                        a.remove();
+                        setTimeout(() => URL.revokeObjectURL(url), 1000);
+                      } catch {
+                        toast.error('Failed to download file');
+                      }
+                    };
 
                     return (
                       <div 
@@ -2441,7 +2494,14 @@ const Invoices = () => {
                         }}
                       >
                         <div 
-                          onClick={() => imgBlobUrl && setImageModalUrl(imgBlobUrl)}
+                          onClick={() => {
+                            if (!imgBlobUrl) return;
+                            if (docIsPdf) {
+                              window.open(imgBlobUrl, '_blank', 'noopener,noreferrer');
+                            } else {
+                              setImageModalUrl(imgBlobUrl);
+                            }
+                          }}
                           style={{
                             height: '180px',
                             background: '#000',
@@ -2453,28 +2513,36 @@ const Invoices = () => {
                           }}
                         >
                           {imgBlobUrl ? (
-                            <>
-                              <img 
-                                src={imgBlobUrl} 
-                                alt={imgDoc.originalName || `Document ${idx + 1}`} 
-                                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                              />
-                              <div style={{
-                                position: 'absolute',
-                                inset: 0,
-                                background: 'rgba(0,0,0,0.3)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                opacity: 0,
-                                transition: 'opacity 0.2s'
-                              }}
-                              onMouseEnter={e => e.currentTarget.style.opacity = 1}
-                              onMouseLeave={e => e.currentTarget.style.opacity = 0}
-                              >
-                                <Eye size={20} color="#fff" />
+                            docIsPdf ? (
+                              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', color: '#f87171' }}>
+                                <FileText size={38} />
+                                <span style={{ fontSize: '11px', fontWeight: 800, letterSpacing: '0.5px' }}>PDF DOCUMENT</span>
+                                <span style={{ fontSize: '10px', color: '#94a3b8' }}>Click to open PDF</span>
                               </div>
-                            </>
+                            ) : (
+                              <>
+                                <img 
+                                  src={imgBlobUrl} 
+                                  alt={imgDoc.originalName || `Document ${idx + 1}`} 
+                                  style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                                />
+                                <div style={{
+                                  position: 'absolute',
+                                  inset: 0,
+                                  background: 'rgba(0,0,0,0.3)',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  opacity: 0,
+                                  transition: 'opacity 0.2s'
+                                }}
+                                onMouseEnter={e => e.currentTarget.style.opacity = 1}
+                                onMouseLeave={e => e.currentTarget.style.opacity = 0}
+                                >
+                                  <Eye size={20} color="#fff" />
+                                </div>
+                              </>
+                            )
                           ) : isLoading ? (
                             <Receipt size={24} className="animate-spin" style={{ color: '#6366f1' }} />
                           ) : (
@@ -2482,8 +2550,8 @@ const Invoices = () => {
                           )}
                         </div>
 
-                        <div style={{ padding: '10px 14px', background: 'rgba(255,255,255,0.02)', borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <div style={{ overflow: 'hidden', paddingRight: '8px' }}>
+                        <div style={{ padding: '10px 14px', background: 'rgba(255,255,255,0.02)', borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                          <div style={{ overflow: 'hidden', paddingRight: '4px', flex: 1 }}>
                             <p style={{
                               fontSize: '12px',
                               fontWeight: 600,
@@ -2493,7 +2561,7 @@ const Invoices = () => {
                               overflow: 'hidden',
                               textOverflow: 'ellipsis'
                             }} title={imgDoc.originalName || imgDoc.filename}>
-                              Doc #{idx + 1}: {imgDoc.originalName || imgDoc.filename || 'Invoice Image'}
+                              Doc #{idx + 1}: {imgDoc.originalName || imgDoc.filename || 'Invoice File'}
                             </p>
                             {imgDoc.size > 0 && (
                               <span style={{ fontSize: '10px', color: 'var(--text-dim)' }}>
@@ -2502,16 +2570,27 @@ const Invoices = () => {
                             )}
                           </div>
 
-                          {imgBlobUrl && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                            {imgBlobUrl && (
+                              <button
+                                type="button"
+                                onClick={() => docIsPdf ? window.open(imgBlobUrl, '_blank', 'noopener,noreferrer') : setImageModalUrl(imgBlobUrl)}
+                                className="btn-secondary"
+                                style={{ padding: '4px 10px', fontSize: '11px', height: 'auto' }}
+                              >
+                                {docIsPdf ? 'Open' : 'View'}
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => setImageModalUrl(imgBlobUrl)}
-                              className="btn-secondary"
-                              style={{ padding: '4px 10px', fontSize: '11px', height: 'auto' }}
+                              onClick={handleTriggerFileDownload}
+                              className="btn-primary"
+                              style={{ padding: '4px 10px', fontSize: '11px', height: 'auto', width: 'auto' }}
+                              title="Download file"
                             >
-                              View
+                              <Download size={12} />
                             </button>
-                          )}
+                          </div>
                         </div>
                       </div>
                     );
