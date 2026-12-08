@@ -2315,6 +2315,7 @@ const Orders = () => {
                     <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Order Ref</th>
                     <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Company & Destination</th>
                     <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Drivers</th>
+                    <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Cash Collector</th>
                     <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Route 1</th>
                     <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Route 2</th>
                     <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Route 3</th>
@@ -2460,6 +2461,61 @@ const Orders = () => {
                               >
                                 <Truck size={13} /> {isReturn ? 'Assign Return Driver' : 'Assign Driver'}
                               </button>
+                            )}
+                          </div>
+                        </td>
+
+                        {/* Cash Collector Column */}
+                        <td style={{ padding: '16px 20px', verticalAlign: 'top' }}>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '175px' }}>
+                            {order.cashPersonId ? (
+                              <div style={{ background: 'var(--card-bg)', padding: '8px 12px', borderRadius: '12px', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
+                                <div style={{ fontWeight: 700, fontSize: '12px', color: '#10b981', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                                  <IndianRupee size={12} />
+                                  <span>{order.cashPersonId.name || 'Assigned'}</span>
+                                </div>
+                                {order.cashPersonId.phone && (
+                                  <div style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '2px' }}>
+                                    {order.cashPersonId.phone}
+                                  </div>
+                                )}
+                                {!isDriver && order.orderStatus !== 'Cancelled' && (
+                                  <div style={{ marginTop: '6px' }}>
+                                    <button
+                                      onClick={() => { setSelectedOrderId(order._id); setShowCashModal(true); }}
+                                      style={{
+                                        background: 'none', border: 'none', color: 'var(--primary)',
+                                        fontSize: '11px', fontWeight: 700, cursor: 'pointer', padding: 0
+                                      }}
+                                    >
+                                      Change
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            ) : !isDriver && order.orderStatus !== 'Cancelled' ? (
+                              <button
+                                onClick={() => { setSelectedOrderId(order._id); setShowCashModal(true); }}
+                                style={{
+                                  background: 'rgba(16, 185, 129, 0.1)',
+                                  border: '1px solid rgba(16, 185, 129, 0.3)',
+                                  color: '#10b981',
+                                  padding: '8px 12px',
+                                  borderRadius: '10px',
+                                  fontSize: '11px',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  gap: '6px',
+                                  transition: '0.2s'
+                                }}
+                              >
+                                <IndianRupee size={13} /> Assign Cash Collector
+                              </button>
+                            ) : (
+                              <span style={{ fontSize: '12px', color: 'var(--text-dim)' }}>—</span>
                             )}
                           </div>
                         </td>
