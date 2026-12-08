@@ -1,5 +1,5 @@
 import toast from 'react-hot-toast';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import api from '../utils/api';
 import { 
   Wallet, 
@@ -60,6 +60,11 @@ const safeFormatDateTime = (dateVal, fallback = '—') => {
   }
 };
 
+const getCodCollectionStatus = (order) => {
+  if (['Partial', 'Not Collected'].includes(order.codCollectionStatus)) return 'Pending';
+  return order.codCollectionStatus;
+};
+
 const Payments = () => {
   // Navigation Tabs: 'sellers', 'cod', 'online', 'audit', 'invoices'
   const [activeTab, setActiveTab] = useState('sellers');
@@ -85,6 +90,9 @@ const Payments = () => {
   const [merchants, setMerchants] = useState([]);
   const [codOrders, setCodOrders] = useState([]);
   const [onlineOrders, setOnlineOrders] = useState([]);
+  const [onlineOrdersLoading, setOnlineOrdersLoading] = useState(true);
+  const [onlineOrdersError, setOnlineOrdersError] = useState('');
+  const onlineOrdersRequest = useRef(0);
   const [auditLogs, setAuditLogs] = useState([]);
   const [sellerInvoices, setSellerInvoices] = useState([]);
 
@@ -95,7 +103,7 @@ const Payments = () => {
   const [paymentMethodFilter, setPaymentMethodFilter] = useState('All');
   const [paymentStatusFilter, setPaymentStatusFilter] = useState('All');
   const [codCollectionFilter, setCodCollectionFilter] = useState('All');
-  const [onlineVerificationFilter, setOnlineVerificationFilter] = useState('All');
+  const [onlineVerificationFilter, setOnlineVerificationFilter] = useState('Pending');
 
   // Manual Settlement Modal States
   const [showSettleModal, setShowSettleModal] = useState(false);
@@ -126,8 +134,10 @@ const Payments = () => {
   const [selectedOrderAction, setSelectedOrderAction] = useState(null); // { order, type: 'cod' | 'online', action: string }
   const [actionRemarks, setActionRemarks] = useState('');
   const [actionReference, setActionReference] = useState('');
-  const [actionAmount, setActionAmount] = useState('');
+  const [transactionConfirmed, setTransactionConfirmed] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  const orderActionInFlight = useRef(false);
+  const verifyingOnlinePayment = selectedOrderAction?.action === 'VERIFY_PAYMENT';
 
   // Invoice Modal States
   const [showSellerInvoicesModal, setShowSellerInvoicesModal] = useState(false);
@@ -148,11 +158,10 @@ const Payments = () => {
       setLoading(true);
       setStatsLoading(true);
 
-      const [statsRes, sellersRes, codRes, onlineRes, auditRes, invoicesRes] = await Promise.all([
+      const [statsRes, sellersRes, codRes, auditRes, invoicesRes] = await Promise.all([
         api.get('/payments/dashboard-stats').catch(() => ({ data: {} })),
         api.get('/payments/sellers').catch(() => ({ data: [] })),
         api.get('/payments/cod-orders').catch(() => ({ data: [] })),
-        api.get('/payments/online-orders').catch(() => ({ data: [] })),
         api.get('/payments/audit-logs').catch(() => ({ data: [] })),
         api.get('/seller-invoices/admin/all').catch(() => ({ data: [] }))
       ]);
@@ -160,7 +169,6 @@ const Payments = () => {
       if (statsRes.data) setDashboardStats(statsRes.data);
       if (Array.isArray(sellersRes.data)) setMerchants(sellersRes.data);
       if (Array.isArray(codRes.data)) setCodOrders(codRes.data);
-      if (Array.isArray(onlineRes.data)) setOnlineOrders(onlineRes.data);
       if (Array.isArray(auditRes.data)) setAuditLogs(auditRes.data);
       if (Array.isArray(invoicesRes.data)) setSellerInvoices(invoicesRes.data);
     } catch (err) {
@@ -175,6 +183,25 @@ const Payments = () => {
   useEffect(() => {
     fetchAllData();
   }, []);
+
+  const fetchOnlineOrders = async (status = onlineVerificationFilter) => {
+    const request = ++onlineOrdersRequest.current;
+    setOnlineOrdersLoading(true);
+    setOnlineOrdersError('');
+    try {
+      const { data } = await api.get(
+        `/payments/online-orders?verificationStatus=${status}`,
+        { skipCache: true }
+      );
+      if (request === onlineOrdersRequest.current) setOnlineOrders(Array.isArray(data) ? data : []);
+    } catch (err) {
+      if (request === onlineOrdersRequest.current) {
+        setOnlineOrdersError(err.response?.data?.message || 'Failed to load online payments.');
+      }
+    } finally {
+      if (request === onlineOrdersRequest.current) setOnlineOrdersLoading(false);
+    }
+  };
 
   // --------------------------------------------------------------------------
   // Manual Settlement Handler
@@ -369,36 +396,54 @@ const Payments = () => {
   // COD & Online Order Actions Handler
   // --------------------------------------------------------------------------
   const openOrderAction = (order, type, action) => {
+    if (orderActionInFlight.current) return;
     setSelectedOrderAction({ order, type, action });
     setActionRemarks('');
     setActionReference(order.codReference || order.transactionId || '');
-    setActionAmount(order.codCollectedAmount || order.orderAmount || '');
+    setTransactionConfirmed(false);
     setShowOrderActionModal(true);
   };
 
   const handleOrderActionSubmit = async (e) => {
     e.preventDefault();
-    if (!selectedOrderAction) return;
+    if (!selectedOrderAction || orderActionInFlight.current) return;
 
     const { order, type, action } = selectedOrderAction;
+    if (verifyingOnlinePayment && (!transactionConfirmed || !order.transactionId || order.paymentVerificationStatus !== 'Pending')) return;
+
+    orderActionInFlight.current = true;
     setActionLoading(true);
 
     try {
       if (type === 'cod') {
         await api.put(`/payments/cod-orders/${order._id}/status`, {
           action,
-          codCollectedAmount: actionAmount ? parseFloat(actionAmount) : undefined,
           codReference: actionReference,
-          remarks: actionRemarks
+          remarks: actionRemarks.trim() || undefined
         });
         toast.success(`COD order successfully updated: ${action.replace('_', ' ')}`);
       } else {
-        await api.put(`/payments/online-orders/${order._id}/status`, {
-          action,
-          transactionId: actionReference,
-          remarks: actionRemarks
-        });
-        toast.success(`Online order successfully updated: ${action.replace('_', ' ')}`);
+        const { data } = await api.put(
+          `/payments/online-orders/${order._id}/status`,
+          verifyingOnlinePayment
+            ? { action: 'VERIFY_PAYMENT' }
+            : { action, transactionId: actionReference, remarks: actionRemarks }
+        );
+        if (verifyingOnlinePayment) {
+          setOnlineOrders(orders => orders.map(row => row._id === order._id
+            ? {
+                ...row,
+                transactionId: data.order?.onlineTransactionId || row.transactionId,
+                paymentVerificationStatus: data.order?.onlinePaymentStatus || 'Verified',
+                paymentDate: data.order?.paidAt || row.paymentDate
+              }
+            : row
+          ));
+          toast.success('Online payment verified.');
+        } else {
+          toast.success('Seller settlement approved.');
+        }
+        await fetchOnlineOrders();
       }
 
       setShowOrderActionModal(false);
@@ -407,6 +452,7 @@ const Payments = () => {
       console.error('Order action error:', err);
       toast.error(err.response?.data?.message || 'Failed to update order status');
     } finally {
+      orderActionInFlight.current = false;
       setActionLoading(false);
     }
   };
@@ -531,11 +577,11 @@ const Payments = () => {
         'Order Status': order.orderStatus,
         'Delivery Date': safeFormatDate(order.deliveryDate, 'N/A'),
         'Driver': order.driverName,
-        'COD Collection Status': order.codCollectionStatus,
+        'COD Collection Status': getCodCollectionStatus(order),
         'COD Collected Amount (₹)': order.codCollectedAmount,
         'Collection Reference': order.codReference || 'N/A',
         'Seller Settlement Status': order.sellerSettlementStatus,
-        'Admin Remarks': order.codRemarks || 'N/A'
+        'Collection Remarks': order.codRemarks || 'N/A'
       }));
       filename = 'Zudo_COD_Collections_Report.xlsx';
     } else if (reportType === 'online') {
@@ -603,9 +649,9 @@ const Payments = () => {
       (order.customerPhone || '').includes(searchQuery) ||
       (order.driverName || '').toLowerCase().includes(searchQuery.toLowerCase());
 
-    const matchesCollection = codCollectionFilter === 'All' || order.codCollectionStatus === codCollectionFilter;
+    const matchesCollection = codCollectionFilter === 'All' || getCodCollectionStatus(order) === codCollectionFilter;
     const matchesSettlement = paymentStatusFilter === 'All' || order.sellerSettlementStatus === paymentStatusFilter;
-    const matchesSeller = selectedSellerFilter === 'All' || order.sellers.some(s => s.sellerId === selectedSellerFilter);
+    const matchesSeller = selectedSellerFilter === 'All' || order.sellers?.some(s => s.sellerId === selectedSellerFilter);
 
     return matchesSearch && matchesCollection && matchesSettlement && matchesSeller;
   });
@@ -620,7 +666,7 @@ const Payments = () => {
 
     const matchesVerification = onlineVerificationFilter === 'All' || order.paymentVerificationStatus === onlineVerificationFilter;
     const matchesSettlement = paymentStatusFilter === 'All' || order.sellerSettlementStatus === paymentStatusFilter;
-    const matchesSeller = selectedSellerFilter === 'All' || order.sellers.some(s => s.sellerId === selectedSellerFilter);
+    const matchesSeller = selectedSellerFilter === 'All' || order.sellers?.some(s => s.sellerId === selectedSellerFilter);
 
     return matchesSearch && matchesVerification && matchesSettlement && matchesSeller;
   });
@@ -778,13 +824,16 @@ const Payments = () => {
         {[
           { id: 'sellers', label: 'Seller Payments', count: merchants.length, icon: Users },
           { id: 'cod', label: 'Customer Payments (COD)', count: codOrders.length, icon: Banknote },
-          { id: 'online', label: 'Customer Payments (Online)', count: onlineOrders.length, icon: CreditCard },
+          { id: 'online', label: 'Customer Payments (Online)', count: activeTab === 'online' ? onlineOrders.length : null, icon: CreditCard },
           { id: 'audit', label: 'Audit Trail', count: auditLogs.length, icon: History },
           { id: 'invoices', label: 'Seller Invoices', count: sellerInvoices.length, icon: Receipt },
         ].map((tab) => (
           <button
             key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
+            onClick={() => {
+              setActiveTab(tab.id);
+              if (tab.id === 'online') fetchOnlineOrders();
+            }}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -804,7 +853,7 @@ const Payments = () => {
           >
             <tab.icon size={16} />
             <span>{tab.label}</span>
-            <span style={{ 
+            {tab.count !== null && <span style={{
               fontSize: '11px', 
               padding: '2px 8px', 
               borderRadius: '10px', 
@@ -813,7 +862,7 @@ const Payments = () => {
               fontWeight: 700
             }}>
               {tab.count}
-            </span>
+            </span>}
           </button>
         ))}
       </div>
@@ -1106,7 +1155,7 @@ const Payments = () => {
                 style={{ height: '42px', fontSize: '13px', borderRadius: '12px', padding: '0 12px' }}
               >
                 <option value="All">All Collection Statuses</option>
-                <option value="Not Collected">Not Collected</option>
+                <option value="Pending">Pending</option>
                 <option value="Collected">Collected</option>
                 <option value="Verified">Verified</option>
                 <option value="Disputed">Disputed</option>
@@ -1154,7 +1203,8 @@ const Payments = () => {
                     </tr>
                   ) : (
                     filteredCodOrders.map((order) => {
-                      const collBadge = getStatusBadge(order.codCollectionStatus);
+                      const collectionStatus = getCodCollectionStatus(order);
+                      const collBadge = getStatusBadge(collectionStatus);
                       const settBadge = getStatusBadge(order.sellerSettlementStatus);
 
                       return (
@@ -1189,7 +1239,7 @@ const Payments = () => {
                             </div>
                             {order.codCollectedAmount > 0 && order.codCollectedAmount !== order.orderAmount && (
                               <div style={{ fontSize: '11px', color: '#10b981' }}>
-                                Coll: ₹{safeFormatCurrency(order.codCollectedAmount)}
+                                Collected ₹{safeFormatCurrency(order.codCollectedAmount, 2)}
                               </div>
                             )}
                           </td>
@@ -1216,11 +1266,16 @@ const Payments = () => {
                               color: collBadge.text,
                               border: `1px solid ${collBadge.border}`
                             }}>
-                              {order.codCollectionStatus}
+                              {collectionStatus}
                             </span>
                             {order.codReference && (
                               <div style={{ fontSize: '10px', color: 'var(--text-dim)', marginTop: '4px' }}>
                                 Ref: {order.codReference}
+                              </div>
+                            )}
+                            {order.codRemarks?.trim() && (
+                              <div style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '4px', whiteSpace: 'pre-wrap' }}>
+                                {order.codRemarks}
                               </div>
                             )}
                           </td>
@@ -1241,7 +1296,7 @@ const Payments = () => {
 
                           <td style={{ padding: '16px 20px', textAlign: 'right' }}>
                             <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                              {order.codCollectionStatus !== 'Verified' && (
+                              {collectionStatus === 'Collected' && (
                                 <button
                                   onClick={() => openOrderAction(order, 'cod', 'VERIFY_COLLECTION')}
                                   style={{
@@ -1260,7 +1315,7 @@ const Payments = () => {
                                 </button>
                               )}
 
-                              {order.codCollectionStatus !== 'Collected' && order.codCollectionStatus !== 'Verified' && (
+                              {collectionStatus === 'Pending' && !['Paid', 'Completed'].includes(order.paymentStatus) && (
                                 <button
                                   onClick={() => openOrderAction(order, 'cod', 'MARK_COLLECTED')}
                                   style={{
@@ -1275,7 +1330,7 @@ const Payments = () => {
                                   }}
                                   title="Mark as Collected"
                                 >
-                                  Collect
+                                  Mark collected
                                 </button>
                               )}
 
@@ -1342,7 +1397,10 @@ const Payments = () => {
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
               <select 
                 value={onlineVerificationFilter} 
-                onChange={(e) => setOnlineVerificationFilter(e.target.value)}
+                onChange={e => {
+                  setOnlineVerificationFilter(e.target.value);
+                  fetchOnlineOrders(e.target.value);
+                }}
                 className="input-field"
                 style={{ height: '42px', fontSize: '13px', borderRadius: '12px', padding: '0 12px' }}
               >
@@ -1381,16 +1439,21 @@ const Payments = () => {
                     <th style={{ padding: '16px 20px', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Amount</th>
                     <th style={{ padding: '16px 20px', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Gateway & Txn</th>
                     <th style={{ padding: '16px 20px', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Payment Date</th>
-                    <th style={{ padding: '16px 20px', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Gateway Status</th>
+                    <th style={{ padding: '16px 20px', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Verification Status</th>
                     <th style={{ padding: '16px 20px', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Seller Settlement</th>
                     <th style={{ padding: '16px 20px', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredOnlineOrders.length === 0 ? (
+                  {onlineOrdersLoading || onlineOrdersError || filteredOnlineOrders.length === 0 ? (
                     <tr>
                       <td colSpan="9" style={{ padding: '60px', textAlign: 'center', color: 'var(--text-dim)' }}>
-                        No online payment orders found.
+                        {onlineOrdersLoading ? 'Loading online payments…' : onlineOrdersError ? (
+                          <div role="alert">
+                            {onlineOrdersError}{' '}
+                            <button type="button" onClick={() => fetchOnlineOrders()} className="btn-primary">Retry</button>
+                          </div>
+                        ) : onlineVerificationFilter === 'Pending' ? 'No matching payments awaiting verification.' : 'No online payment orders found.'}
                       </td>
                     </tr>
                   ) : (
@@ -1426,7 +1489,7 @@ const Payments = () => {
 
                           <td style={{ padding: '16px 20px' }}>
                             <div style={{ fontWeight: 800, fontSize: '14px', color: 'var(--text-main)' }}>
-                              ₹{safeFormatCurrency(order.onlinePaymentAmount)}
+                              ₹{safeFormatCurrency(order.onlinePaymentAmount, 2)}
                             </div>
                           </td>
 
@@ -1435,7 +1498,7 @@ const Payments = () => {
                               {order.paymentGateway}
                             </div>
                             <div style={{ fontSize: '11px', color: 'var(--text-dim)', fontFamily: 'monospace' }}>
-                              {order.transactionId}
+                              {order.transactionId || 'No transaction ID'}
                             </div>
                           </td>
 
@@ -1475,7 +1538,7 @@ const Payments = () => {
 
                           <td style={{ padding: '16px 20px', textAlign: 'right' }}>
                             <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                              {order.paymentVerificationStatus !== 'Verified' && (
+                              {order.paymentVerificationStatus === 'Pending' && order.transactionId && (
                                 <button
                                   onClick={() => openOrderAction(order, 'online', 'VERIFY_PAYMENT')}
                                   style={{
@@ -1490,7 +1553,7 @@ const Payments = () => {
                                   }}
                                   title="Verify Payment"
                                 >
-                                  Verify
+                                  Review and verify
                                 </button>
                               )}
 
@@ -2674,7 +2737,7 @@ const Payments = () => {
       {/* MODAL 3: ORDER STATUS ACTION MODAL (COD / ONLINE) */}
       {/* -------------------------------------------------------------------- */}
       {showOrderActionModal && selectedOrderAction && (
-        <div style={{
+        <div role="dialog" aria-modal="true" aria-labelledby="order-action-title" style={{
           position: 'fixed',
           top: 0,
           left: 0,
@@ -2696,6 +2759,9 @@ const Payments = () => {
             position: 'relative'
           }}>
             <button
+              type="button"
+              aria-label="Close payment confirmation"
+              disabled={actionLoading}
               onClick={() => setShowOrderActionModal(false)}
               style={{
                 position: 'absolute',
@@ -2710,67 +2776,66 @@ const Payments = () => {
               <X size={20} />
             </button>
 
-            <h3 style={{ fontSize: '20px', fontWeight: 800, margin: '0 0 4px 0' }}>
-              Confirm Payment Action
+            <h3 id="order-action-title" style={{ fontSize: '20px', fontWeight: 800, margin: '0 0 4px 0' }}>
+              {verifyingOnlinePayment ? 'Verify online payment' : 'Confirm Payment Action'}
             </h3>
             <p style={{ color: 'var(--text-dim)', fontSize: '13px', margin: '0 0 20px 0' }}>
-              Order #{selectedOrderAction.order.orderRef} • Amount: ₹{selectedOrderAction.order.orderAmount || selectedOrderAction.order.onlinePaymentAmount}
+              Order #{selectedOrderAction.order.orderRef} • ₹{safeFormatCurrency(verifyingOnlinePayment ? selectedOrderAction.order.onlinePaymentAmount : selectedOrderAction.order.orderAmount ?? selectedOrderAction.order.onlinePaymentAmount, 2)}
             </p>
 
             <form onSubmit={handleOrderActionSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div style={{ padding: '12px', background: 'rgba(99, 102, 241, 0.1)', border: '1px solid rgba(99, 102, 241, 0.2)', borderRadius: '12px', fontSize: '13px' }}>
-                <span style={{ fontWeight: 700, color: 'var(--primary)' }}>Action: </span>
-                <span>{selectedOrderAction.action.replace('_', ' ')}</span>
-              </div>
-
-              {selectedOrderAction.type === 'cod' && selectedOrderAction.action === 'MARK_COLLECTED' && (
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '6px' }}>
-                    COLLECTED AMOUNT (₹)
+              {verifyingOnlinePayment ? (
+                <>
+                  <div style={{ fontSize: '13px', overflowWrap: 'anywhere' }}>
+                    Transaction ID <strong>{selectedOrderAction.order.transactionId}</strong>
+                  </div>
+                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '13px' }}>
+                    <input
+                      type="checkbox"
+                      required
+                      checked={transactionConfirmed}
+                      disabled={actionLoading}
+                      onChange={e => setTransactionConfirmed(e.target.checked)}
+                    />
+                    I confirmed the transaction ID and amount against the bank or payment provider.
                   </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    required
-                    value={actionAmount}
-                    onChange={(e) => setActionAmount(e.target.value)}
-                    className="input-field"
-                    style={{ height: '42px', fontSize: '14px' }}
-                  />
-                </div>
+                </>
+              ) : (
+                <>
+                  <div style={{ padding: '12px', background: 'rgba(99, 102, 241, 0.1)', border: '1px solid rgba(99, 102, 241, 0.2)', borderRadius: '12px', fontSize: '13px' }}>
+                    {selectedOrderAction.action === 'MARK_COLLECTED'
+                      ? 'Confirm that the full order amount has been collected.'
+                      : selectedOrderAction.action.replaceAll('_', ' ')}
+                  </div>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)' }}>
+                    REFERENCE NUMBER (OPTIONAL)
+                    <input
+                      type="text"
+                      placeholder="e.g. Gateway transaction ID or Driver slip no"
+                      value={actionReference}
+                      onChange={e => setActionReference(e.target.value)}
+                      className="input-field"
+                      style={{ height: '42px', fontSize: '13px', marginTop: '6px' }}
+                    />
+                  </label>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)' }}>
+                    ADMIN REMARKS
+                    <textarea
+                      placeholder="Add notes for audit trail..."
+                      value={actionRemarks}
+                      onChange={e => setActionRemarks(e.target.value)}
+                      className="input-field"
+                      rows="3"
+                      style={{ fontSize: '13px', marginTop: '6px' }}
+                    />
+                  </label>
+                </>
               )}
-
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '6px' }}>
-                  REFERENCE NUMBER (OPTIONAL)
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Gateway transaction ID or Driver slip no"
-                  value={actionReference}
-                  onChange={(e) => setActionReference(e.target.value)}
-                  className="input-field"
-                  style={{ height: '42px', fontSize: '13px' }}
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '6px' }}>
-                  ADMIN REMARKS
-                </label>
-                <textarea
-                  placeholder="Add notes for audit trail..."
-                  value={actionRemarks}
-                  onChange={(e) => setActionRemarks(e.target.value)}
-                  className="input-field"
-                  rows="3"
-                  style={{ fontSize: '13px' }}
-                />
-              </div>
 
               <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
                 <button
                   type="button"
+                  disabled={actionLoading}
                   onClick={() => setShowOrderActionModal(false)}
                   style={{
                     flex: '1',
@@ -2788,7 +2853,7 @@ const Payments = () => {
 
                 <button
                   type="submit"
-                  disabled={actionLoading}
+                  disabled={actionLoading || (verifyingOnlinePayment && !transactionConfirmed)}
                   className="btn-primary"
                   style={{
                     flex: '2',
@@ -2803,7 +2868,7 @@ const Payments = () => {
                   }}
                 >
                   {actionLoading ? <Loader2 className="animate-spin" size={16} /> : <Check size={16} />}
-                  <span>Confirm Action</span>
+                  <span>{verifyingOnlinePayment ? 'Verify payment' : 'Confirm Action'}</span>
                 </button>
               </div>
             </form>

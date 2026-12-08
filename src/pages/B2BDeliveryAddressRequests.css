@@ -1,0 +1,168 @@
+.address-requests {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.address-requests h1 {
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 800;
+}
+
+.address-requests-filters,
+.address-requests-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.address-requests button:not(.btn-primary) {
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  background: var(--card-bg);
+  padding: 8px 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.address-requests button:not(:disabled):hover {
+  border-color: var(--primary);
+}
+
+.address-requests-filters button[data-status='approved'] {
+  --filter-color: #15803d;
+}
+
+.address-requests-filters button[data-status='rejected'] {
+  --filter-color: #b91c1c;
+}
+
+.address-requests-filters button[data-status]:not([aria-pressed='true']) {
+  background: color-mix(in srgb, var(--filter-color, transparent) 14%, var(--card-bg));
+  border-color: var(--filter-color, var(--glass-border));
+  color: color-mix(in srgb, var(--filter-color, var(--text-main)) 45%, var(--text-main));
+}
+
+.address-requests-filters button[data-status]:not(:disabled):hover {
+  border-color: var(--filter-color, var(--primary));
+  box-shadow: 0 0 0 1px var(--filter-color, var(--primary));
+}
+
+.address-requests-filters button[aria-pressed='true'] {
+  background: var(--filter-color, var(--primary-dark));
+  border-color: var(--filter-color, var(--primary-dark));
+  color: white;
+}
+
+.address-requests button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.address-requests-list {
+  overflow: hidden;
+}
+
+.address-requests-table {
+  overflow-x: auto;
+}
+
+.address-requests table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.address-requests th,
+.address-requests td {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--glass-border);
+  vertical-align: top;
+}
+
+.address-requests thead {
+  background: var(--input-bg);
+  color: var(--text-dim);
+  font-size: 0.875rem;
+}
+
+.address-requests tbody th {
+  min-width: 115px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.address-requests time {
+  display: block;
+  min-width: 115px;
+}
+
+.address-requests-address {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.address-requests-message,
+.address-requests-pagination {
+  padding: 16px;
+}
+
+.address-requests-pagination {
+  justify-content: flex-end;
+}
+
+.address-requests-muted {
+  color: var(--text-dim);
+}
+
+.address-requests-dialog {
+  width: min(600px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  margin: auto;
+  padding: clamp(16px, 4vw, 24px);
+  border-radius: 20px;
+  border: 1px solid var(--glass-border);
+  background: var(--bg-sidebar);
+  color: var(--text-main);
+  overflow: auto;
+}
+
+.address-requests-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.address-requests-dialog form,
+.address-requests-note {
+  display: grid;
+  gap: 12px;
+}
+
+.address-requests-dialog h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.address-requests-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.address-requests-comparison > div {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 12px;
+  background: var(--input-bg);
+  border-radius: 10px;
+}
+
+.address-requests-comparison dt {
+  font-weight: 600;
+}
+
+.address-requests-dialog .address-requests-actions {
+  justify-content: flex-end;
+}

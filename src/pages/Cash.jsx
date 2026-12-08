@@ -38,6 +38,13 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
+const getTaskStatus = ({ collectionStatus, paymentStatus, pendingAmount, onlineVerificationPending }) => {
+  if (onlineVerificationPending) return 'Pending';
+  if (collectionStatus === 'Failed' || collectionStatus === 'Cancelled') return collectionStatus;
+  if (Number(pendingAmount) > 0 || collectionStatus === 'Partial') return 'Pending';
+  return collectionStatus || (['Paid', 'Completed'].includes(paymentStatus) ? 'Completed' : 'Pending');
+};
+
 const Cash = () => {
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -83,8 +90,6 @@ const Cash = () => {
       collectionProgress: 0,
       totalAssignedTasks: 0,
       completedCount: 0,
-      partialCount: 0,
-      pendingCount: 0,
       failedCancelledCount: 0
     },
     collectorSummaries: [],
@@ -115,7 +120,7 @@ const Cash = () => {
 
   const fetchReconciliation = async () => {
     try {
-      const { data } = await axios.get('cashcollectors/reconciliation', { skipCache: true });
+      const { data } = await axios.get('/cashcollectors/reconciliation', { skipCache: true });
       if (data && data.summary) {
         setReconciliation(data);
       }
@@ -238,6 +243,10 @@ const Cash = () => {
     setLoading(true);
     try {
       if (!editId && formData.orderId && formData.collectorKey) {
+        if (!eligibleOrders.some(order => order._id === formData.orderId)) {
+          toast.error('This order is no longer eligible for collection assignment.');
+          return;
+        }
         const [collectorType, collectorId] = String(formData.collectorKey).split(':');
         await axios.post('cashcollectors/assign', {
           orderId: formData.orderId,
@@ -388,20 +397,23 @@ const Cash = () => {
     return result;
   }, [transactions, filterType, statusFilter, paymentMethodFilter, dateFrom, dateTo, locationFilter, searchTerm, sortBy]);
 
-  const cashCollectorSummaries = useMemo(() => {
-    return (reconciliation.collectorSummaries || []).filter(cs => cs.role !== 'Driver');
-  }, [reconciliation.collectorSummaries]);
+  const collectorSummaries = (reconciliation.collectorSummaries || []).filter(cs => cs.role !== 'Driver' || cs.assignedTasks > 0);
+  const eligibleOrders = (reconciliation.eligibleOrders || []).filter(order => !order.onlineVerificationPending);
+  const pendingTasks = useMemo(
+    () => (reconciliation.tasks || []).filter(task => getTaskStatus(task) === 'Pending'),
+    [reconciliation.tasks]
+  );
 
   const filteredReconciliationTasks = useMemo(() => {
     const query = taskSearch.trim().toLowerCase();
     return (reconciliation.tasks || [])
-      .filter(t => t.assignedRole !== 'Driver')
       .filter(t => {
         if (selectedDriverFilter !== 'All' && String(t.assignedCollectorId) !== selectedDriverFilter) return false;
         if (taskSegmentFilter !== 'All' && (t.customerSegment || '').toUpperCase() !== taskSegmentFilter) return false;
+        const status = getTaskStatus(t);
         if (taskFilter === 'Failed / Cancelled') {
-          if (t.collectionStatus !== 'Failed' && t.collectionStatus !== 'Cancelled') return false;
-        } else if (taskFilter !== 'All' && t.collectionStatus !== taskFilter) {
+          if (status !== 'Failed' && status !== 'Cancelled') return false;
+        } else if (taskFilter !== 'All' && status !== taskFilter) {
           return false;
         }
         if (query) {
@@ -610,8 +622,8 @@ const Cash = () => {
           { id: 'all', label: 'All Sections', badge: null, badgeColor: 'var(--primary)' },
           {
             id: 'reconciliation',
-            label: 'Cash Collector Reconciliation',
-            badge: (reconciliation.summary.pendingCount || 0) + (reconciliation.summary.partialCount || 0),
+            label: 'Collection Reconciliation',
+            badge: pendingTasks.length,
             badgeLabel: 'pending',
             badgeColor: '#6366f1'
           },
@@ -671,7 +683,7 @@ const Cash = () => {
               Automatic Cash Collection & Reconciliation
             </h3>
             <p style={{ fontSize: '12px', color: 'var(--text-dim)', margin: '2px 0 0' }}>
-              Expected amounts are derived from orders; collected amounts update automatically when Cash Collectors confirm in-app
+              Collection balances update as cash collectors and drivers record payments and admins verify online transactions.
             </p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -698,8 +710,7 @@ const Cash = () => {
             <div style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Tasks Breakdown</div>
             <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-main)', marginTop: '6px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               <span style={{ color: '#22c55e' }}>✓ {reconciliation.summary.completedCount} Done</span>
-              <span style={{ color: '#3b82f6' }}>◐ {reconciliation.summary.partialCount} Partial</span>
-              <span style={{ color: '#f59e0b' }}>◷ {reconciliation.summary.pendingCount} Pending</span>
+              <span style={{ color: '#f59e0b' }}>◷ {pendingTasks.length} Pending</span>
               <span style={{ color: '#ef4444' }}>✕ {reconciliation.summary.failedCancelledCount} Failed</span>
             </div>
           </div>
@@ -709,9 +720,9 @@ const Cash = () => {
           <div style={{ width: `${reconciliation.summary.collectionProgress || 0}%`, height: '100%', background: 'linear-gradient(90deg, #6366f1, #22c55e)', transition: 'width 0.4s ease' }} />
         </div>
 
-        {/* Cash Collector-wise Summary */}
+        {/* Collector and Driver Summary */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', margin: '0 0 10px' }}>
-          <h4 style={{ fontSize: '13px', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>Cash Collector-wise Summary</h4>
+          <h4 style={{ fontSize: '13px', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>Collector and Driver Summary</h4>
           <span style={{ fontSize: '11px', color: 'var(--text-dim)' }}>
             Tip: Click a collector row to filter their orders below
           </span>
@@ -720,7 +731,7 @@ const Cash = () => {
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '12.5px' }}>
             <thead>
               <tr style={{ background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid var(--glass-border)' }}>
-                <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Cash Collector</th>
+                <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Assigned To</th>
                 <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Tasks</th>
                 <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Expected</th>
                 <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Collected</th>
@@ -730,9 +741,9 @@ const Cash = () => {
               </tr>
             </thead>
             <tbody>
-              {cashCollectorSummaries.filter(cs => selectedDriverFilter === 'All' || cs.collectorId === selectedDriverFilter).length === 0 ? (
+              {collectorSummaries.filter(cs => selectedDriverFilter === 'All' || cs.collectorId === selectedDriverFilter).length === 0 ? (
                 <tr><td colSpan={7} style={{ padding: '18px', textAlign: 'center', color: 'var(--text-dim)' }}>No assigned cash collection tasks yet.</td></tr>
-              ) : cashCollectorSummaries.filter(cs => selectedDriverFilter === 'All' || cs.collectorId === selectedDriverFilter).map(cs => {
+              ) : collectorSummaries.filter(cs => selectedDriverFilter === 'All' || cs.collectorId === selectedDriverFilter).map(cs => {
                 const isSelectedCollector = selectedDriverFilter === cs.collectorId;
                 return (
                 <tr
@@ -755,16 +766,16 @@ const Cash = () => {
                   <td style={{ padding: '10px 12px', fontWeight: 700, color: '#f59e0b' }}>₹{Number(cs.totalPending || 0).toLocaleString('en-IN')}</td>
                   <td style={{ padding: '10px 12px', fontSize: '11.5px' }}>
                     <span style={{ color: '#22c55e', fontWeight: 700 }}>{cs.completedCount}</span> /{' '}
-                    <span style={{ color: '#f59e0b', fontWeight: 700 }}>{cs.pendingCount + cs.partialCount}</span> /{' '}
+                    <span style={{ color: '#f59e0b', fontWeight: 700 }}>{pendingTasks.filter(task => String(task.assignedCollectorId) === cs.collectorId).length}</span> /{' '}
                     <span style={{ color: '#ef4444', fontWeight: 700 }}>{cs.failedCancelledCount}</span>
                   </td>
                   <td style={{ padding: '10px 12px' }}>
                     <span style={{
                       padding: '3px 9px', borderRadius: '8px', fontSize: '11px', fontWeight: 700,
-                      background: cs.overallStatus === 'Completed' ? 'rgba(34,197,94,0.14)' : cs.overallStatus === 'Partial' ? 'rgba(59,130,246,0.14)' : 'rgba(245,158,11,0.14)',
-                      color: cs.overallStatus === 'Completed' ? '#22c55e' : cs.overallStatus === 'Partial' ? '#3b82f6' : '#f59e0b'
+                      background: cs.overallStatus === 'Completed' ? 'rgba(34,197,94,0.14)' : 'rgba(245,158,11,0.14)',
+                      color: cs.overallStatus === 'Completed' ? '#22c55e' : '#f59e0b'
                     }}>
-                      {cs.overallStatus}
+                      {cs.overallStatus === 'Partial' ? 'Pending' : cs.overallStatus}
                     </span>
                   </td>
                 </tr>
@@ -819,14 +830,14 @@ const Cash = () => {
               value={selectedDriverFilter}
               onChange={(e) => setSelectedDriverFilter(e.target.value)}
             >
-              <option value="All">All Cash Collectors</option>
-              {cashCollectorSummaries.map(cs => (
+              <option value="All">All Collectors and Drivers</option>
+              {collectorSummaries.map(cs => (
                 <option key={cs.collectorId} value={cs.collectorId}>
                   {cs.name} ({cs.type})
                 </option>
               ))}
             </select>
-            {['All', 'Pending', 'Partial', 'Completed', 'Failed / Cancelled'].map(tab => (
+            {['All', 'Pending', 'Completed', 'Failed / Cancelled'].map(tab => (
               <button
                 key={tab}
                 onClick={() => setTaskFilter(tab)}
@@ -882,7 +893,10 @@ const Cash = () => {
                 </tr>
               ) : filteredReconciliationTasks
                 .slice(0, 25)
-                .map(t => (
+                .map(t => {
+                  const status = getTaskStatus(t);
+                  const failed = status === 'Failed' || status === 'Cancelled';
+                  return (
                   <tr key={t._id} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
                     <td style={{ padding: '10px 12px', fontWeight: 800, color: 'var(--primary)' }}>
                       #{t.orderRef} <span style={{ fontSize: '10px', opacity: 0.8 }}>({t.customerSegment})</span>
@@ -901,15 +915,17 @@ const Cash = () => {
                     <td style={{ padding: '10px 12px' }}>
                       <span style={{
                         padding: '3px 9px', borderRadius: '8px', fontSize: '11px', fontWeight: 700,
-                        background: t.collectionStatus === 'Completed' ? 'rgba(34,197,94,0.14)' : t.collectionStatus === 'Partial' ? 'rgba(59,130,246,0.14)' : (t.collectionStatus === 'Failed' || t.collectionStatus === 'Cancelled') ? 'rgba(239,68,68,0.14)' : 'rgba(245,158,11,0.14)',
-                        color: t.collectionStatus === 'Completed' ? '#22c55e' : t.collectionStatus === 'Partial' ? '#3b82f6' : (t.collectionStatus === 'Failed' || t.collectionStatus === 'Cancelled') ? '#ef4444' : '#f59e0b'
+                        background: status === 'Completed' ? 'rgba(34,197,94,0.14)' : failed ? 'rgba(239,68,68,0.14)' : 'rgba(245,158,11,0.14)',
+                        color: status === 'Completed' ? '#22c55e' : failed ? '#ef4444' : '#f59e0b'
                       }}>
-                        {t.collectionStatus}
+                        {t.onlineVerificationPending ? 'Awaiting verification' : status}
                       </span>
+                      {t.onlineTransactionId && <div style={{ fontSize: '11px', marginTop: '4px', overflowWrap: 'anywhere' }}>Transaction ID {t.onlineTransactionId}</div>}
+                      {t.codRemarks?.trim() && <div style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '4px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{t.codRemarks}</div>}
                     </td>
                     <td style={{ padding: '10px 12px', textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
-                        {t.collectionStatus !== 'Completed' && t.collectionStatus !== 'Cancelled' && (
+                        {!t.onlineVerificationPending && t.assignedRole !== 'Driver' && eligibleOrders.some(order => order._id === t._id) && (
                           <button
                             onClick={() => {
                               setEditId(null);
@@ -937,7 +953,8 @@ const Cash = () => {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
             </tbody>
           </table>
         </div>
@@ -1720,7 +1737,7 @@ const Cash = () => {
                       style={{ height: '38px', fontSize: '12.5px' }}
                       value={formData.orderId || ''}
                       onChange={e => {
-                        const ord = (reconciliation.eligibleOrders || []).find(o => o._id === e.target.value);
+                        const ord = eligibleOrders.find(o => o._id === e.target.value);
                         setFormData({
                           ...formData,
                           orderId: e.target.value,
@@ -1731,7 +1748,7 @@ const Cash = () => {
                       }}
                     >
                       <option value="">-- Optional: Select Order to Assign --</option>
-                      {(reconciliation.eligibleOrders || []).map(ord => (
+                      {eligibleOrders.map(ord => (
                         <option key={ord._id} value={ord._id}>
                           #{ord.orderRef} • {ord.customerName} ({ord.customerSegment}) — Expected ₹{ord.expectedAmount} (Pending ₹{ord.pendingAmount})
                         </option>
@@ -1756,7 +1773,7 @@ const Cash = () => {
                         </select>
 
                         {(() => {
-                          const selOrd = (reconciliation.eligibleOrders || []).find(o => o._id === formData.orderId);
+                          const selOrd = eligibleOrders.find(o => o._id === formData.orderId);
                           if (!selOrd) return null;
                           return (
                             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', padding: '8px 10px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.1)', color: '#10b981', fontWeight: 700 }}>

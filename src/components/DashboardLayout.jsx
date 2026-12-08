@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import api, { cancelAllPendingRequests } from '../utils/api';
+import { canReviewB2BDeliveryAddresses } from '../utils/adminPermissions';
 
 const DashboardLayout = ({ children }) => {
   const { theme, toggleTheme } = useTheme();
@@ -202,6 +203,7 @@ const DashboardLayout = ({ children }) => {
     { id: 'users', to: '/users', icon: Users, label: 'Users', perm: 'manage_users' },
     { id: 'admins', to: '/admins', icon: Users, label: 'Admin Management', perm: 'manage_admins' },
     { id: 'b2b-verification', to: '/b2b-verification', icon: ShieldCheck, label: 'B2B Verification', perm: 'manage_b2b_verification' },
+    { id: 'b2b-delivery-address-requests', to: '/b2b-delivery-address-requests', icon: MapPin, label: 'B2B Delivery Address Requests', visible: canReviewB2BDeliveryAddresses(admin) },
     { id: 'payments', to: '/payments', icon: Wallet, label: 'Payments', perm: 'manage_sellers' },
     { id: 'cash', to: '/cash', icon: Wallet, label: 'Cash Management', perm: 'manage_cash' },
     { id: 'locations', to: '/locations', icon: MapPin, label: 'Locations', perm: 'manage_locations' },
@@ -223,11 +225,12 @@ const DashboardLayout = ({ children }) => {
         return item;
       })
       .filter(item => {
+        if (item.visible === false) return false;
         const hasParentPerm = !item.perm || hasPerm(item.perm);
         const hasChildPerm = item.children && item.children.length > 0;
         return hasParentPerm || hasChildPerm;
       });
-  }, [admin.role, admin.permissions]);
+  }, [admin.role, admin.permissions, admin.targetSegment]);
 
   const [openSubmenus, setOpenSubmenus] = React.useState({});
   const navRef = React.useRef(null);
