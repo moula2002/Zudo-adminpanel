@@ -1319,6 +1319,11 @@ const Invoices = () => {
                   </tr>
                 ) : paginatedSellerInvoices.map((inv) => {
                   const primaryOrder = inv.orderId || (inv.orders && inv.orders[0]);
+                  const isBulkManual = Boolean(
+                    inv.isManual ||
+                    inv.serialNumber ||
+                    (!primaryOrder && !inv.orderNumber && Number(inv.orderCount || 0) === 0)
+                  );
                   const customerName = primaryOrder?.userId?.businessName || 
                     primaryOrder?.userId?.companyName || 
                     primaryOrder?.shippingAddress?.name || 
@@ -1392,10 +1397,16 @@ const Invoices = () => {
                         </div>
                       </td>
                       <td style={{ padding: '16px 24px' }}>
-                        <div style={{ fontWeight: 700, color: '#22c55e', fontSize: '15px' }}>
-                          ₹{Number(inv.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </div>
-                        <div style={{ fontSize: '11px', color: 'var(--text-dim)' }}>Seller Generated Invoice</div>
+                        {isBulkManual ? (
+                          <div style={{ fontSize: '12px', fontWeight: 700, color: '#6366f1' }}>Bulk / Manual Upload</div>
+                        ) : (
+                          <>
+                            <div style={{ fontWeight: 700, color: '#22c55e', fontSize: '15px' }}>
+                              ₹{Number(inv.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </div>
+                            <div style={{ fontSize: '11px', color: 'var(--text-dim)' }}>Seller Generated Invoice</div>
+                          </>
+                        )}
                       </td>
                       <td style={{ padding: '16px 24px' }}>
                         <span style={{ 
@@ -2378,23 +2389,25 @@ const Invoices = () => {
                 )}
               </div>
 
-              <div style={{ padding: '16px', background: 'rgba(255,255,255,0.03)', borderRadius: '16px', border: '1px solid var(--border-color)' }}>
-                <span style={{ fontSize: '11px', color: 'var(--text-dim)', display: 'block', textTransform: 'uppercase', fontWeight: 700 }}>Customer / Buyer</span>
-                <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-main)', marginTop: '4px' }}>
-                  {(selectedSellerInvoice.orderId?.userId?.businessName ||
-                    selectedSellerInvoice.orderId?.userId?.companyName ||
-                    selectedSellerInvoice.orderId?.shippingAddress?.name ||
-                    selectedSellerInvoice.orderId?.userId?.name ||
-                    (selectedSellerInvoice.orders && selectedSellerInvoice.orders[0]?.userId?.businessName) ||
-                    (selectedSellerInvoice.orders && selectedSellerInvoice.orders[0]?.userId?.name) ||
-                    'Customer')}
-                </div>
-                {(selectedSellerInvoice.orderId?.userId?.email || (selectedSellerInvoice.orders && selectedSellerInvoice.orders[0]?.userId?.email)) && (
-                  <div style={{ fontSize: '12px', color: 'var(--text-dim)', marginTop: '2px' }}>
-                    Email: {selectedSellerInvoice.orderId?.userId?.email || selectedSellerInvoice.orders[0]?.userId?.email}
+              {!(selectedSellerInvoice.isManual || selectedSellerInvoice.serialNumber || (!selectedSellerInvoice.orderId && (!selectedSellerInvoice.orders || selectedSellerInvoice.orders.length === 0) && Number(selectedSellerInvoice.orderCount || 0) === 0)) && (
+                <div style={{ padding: '16px', background: 'rgba(255,255,255,0.03)', borderRadius: '16px', border: '1px solid var(--border-color)' }}>
+                  <span style={{ fontSize: '11px', color: 'var(--text-dim)', display: 'block', textTransform: 'uppercase', fontWeight: 700 }}>Customer / Buyer</span>
+                  <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-main)', marginTop: '4px' }}>
+                    {(selectedSellerInvoice.orderId?.userId?.businessName ||
+                      selectedSellerInvoice.orderId?.userId?.companyName ||
+                      selectedSellerInvoice.orderId?.shippingAddress?.name ||
+                      selectedSellerInvoice.orderId?.userId?.name ||
+                      (selectedSellerInvoice.orders && selectedSellerInvoice.orders[0]?.userId?.businessName) ||
+                      (selectedSellerInvoice.orders && selectedSellerInvoice.orders[0]?.userId?.name) ||
+                      'Customer')}
                   </div>
-                )}
-              </div>
+                  {(selectedSellerInvoice.orderId?.userId?.email || (selectedSellerInvoice.orders && selectedSellerInvoice.orders[0]?.userId?.email)) && (
+                    <div style={{ fontSize: '12px', color: 'var(--text-dim)', marginTop: '2px' }}>
+                      Email: {selectedSellerInvoice.orderId?.userId?.email || selectedSellerInvoice.orders[0]?.userId?.email}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div style={{ padding: '16px', background: 'rgba(255,255,255,0.03)', borderRadius: '16px', border: '1px solid var(--border-color)' }}>
                 <span style={{ fontSize: '11px', color: 'var(--text-dim)', display: 'block', textTransform: 'uppercase', fontWeight: 700 }}>Dates & Reference</span>
@@ -2412,10 +2425,16 @@ const Invoices = () => {
               </div>
 
               <div style={{ padding: '16px', background: 'rgba(255,255,255,0.03)', borderRadius: '16px', border: '1px solid var(--border-color)' }}>
-                <span style={{ fontSize: '11px', color: 'var(--text-dim)', display: 'block', textTransform: 'uppercase', fontWeight: 700 }}>Total Amount & Status</span>
-                <div style={{ fontSize: '20px', fontWeight: 800, color: '#22c55e', marginTop: '4px' }}>
-                  ₹{Number(selectedSellerInvoice.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                </div>
+                {!(selectedSellerInvoice.isManual || selectedSellerInvoice.serialNumber || (!selectedSellerInvoice.orderId && (!selectedSellerInvoice.orders || selectedSellerInvoice.orders.length === 0) && Number(selectedSellerInvoice.orderCount || 0) === 0)) ? (
+                  <>
+                    <span style={{ fontSize: '11px', color: 'var(--text-dim)', display: 'block', textTransform: 'uppercase', fontWeight: 700 }}>Total Amount & Status</span>
+                    <div style={{ fontSize: '20px', fontWeight: 800, color: '#22c55e', marginTop: '4px' }}>
+                      ₹{Number(selectedSellerInvoice.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </div>
+                  </>
+                ) : (
+                  <span style={{ fontSize: '11px', color: 'var(--text-dim)', display: 'block', textTransform: 'uppercase', fontWeight: 700 }}>Status</span>
+                )}
                 <span style={{ 
                   display: 'inline-block',
                   marginTop: '6px',
