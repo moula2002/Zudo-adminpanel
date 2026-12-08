@@ -11,6 +11,7 @@ const Categories = lazy(() => import('./pages/Categories'));
 const Drivers = lazy(() => import('./pages/Drivers'));
 const Admins = lazy(() => import('./pages/Admins'));
 const B2BVerification = lazy(() => import('./pages/B2BVerification'));
+const B2BDeliveryAddressRequests = lazy(() => import('./pages/B2BDeliveryAddressRequests'));
 const Users = lazy(() => import('./pages/Users'));
 const Orders = lazy(() => import('./pages/Orders'));
 const Pickups = lazy(() => import('./pages/Pickups'));
@@ -83,6 +84,7 @@ function App() {
                           <Route path="/users" element={<Users />} />
                           <Route path="/admins" element={<Admins />} />
                           <Route path="/b2b-verification" element={<B2BVerification />} />
+                          <Route path="/b2b-delivery-address-requests" element={<B2BDeliveryAddressRequests />} />
                           <Route path="/payments" element={<Payments />} />
                           <Route path="/cash" element={<Cash />} />
                           <Route path="/locations" element={<Locations />} />
