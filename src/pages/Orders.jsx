@@ -2457,6 +2457,7 @@ const Orders = () => {
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '175px' }}>
                             {(() => {
                               const ccInfo = getCashCollectorDetails(order.cashPersonId);
+                              const isDelivered = order.orderStatus === 'Delivered';
                               if (ccInfo) {
                                 return (
                                   <div style={{ background: 'var(--card-bg)', padding: '8px 12px', borderRadius: '12px', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
@@ -2471,15 +2472,21 @@ const Orders = () => {
                                     )}
                                     {!isDriver && order.orderStatus !== 'Cancelled' && (
                                       <div style={{ marginTop: '6px' }}>
-                                        <button
-                                          onClick={() => { setSelectedOrderId(order._id); setShowCashModal(true); }}
-                                          style={{
-                                            background: 'none', border: 'none', color: 'var(--primary)',
-                                            fontSize: '11px', fontWeight: 700, cursor: 'pointer', padding: 0
-                                          }}
-                                        >
-                                          Change
-                                        </button>
+                                        {isDelivered ? (
+                                          <button
+                                            onClick={() => { setSelectedOrderId(order._id); setShowCashModal(true); }}
+                                            style={{
+                                              background: 'none', border: 'none', color: 'var(--primary)',
+                                              fontSize: '11px', fontWeight: 700, cursor: 'pointer', padding: 0
+                                            }}
+                                          >
+                                            Change
+                                          </button>
+                                        ) : (
+                                          <span style={{ fontSize: '10.5px', color: 'var(--text-dim)', display: 'block' }}>
+                                            Cash Collector can be assigned only after order delivery.
+                                          </span>
+                                        )}
                                       </div>
                                     )}
                                   </div>
@@ -2487,26 +2494,40 @@ const Orders = () => {
                               }
                               if (!isDriver && order.orderStatus !== 'Cancelled') {
                                 return (
-                                  <button
-                                    onClick={() => { setSelectedOrderId(order._id); setShowCashModal(true); }}
-                                    style={{
-                                      background: 'rgba(16, 185, 129, 0.1)',
-                                      border: '1px solid rgba(16, 185, 129, 0.3)',
-                                      color: '#10b981',
-                                      padding: '8px 12px',
-                                      borderRadius: '10px',
-                                      fontSize: '11px',
-                                      fontWeight: 700,
-                                      cursor: 'pointer',
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'center',
-                                      gap: '6px',
-                                      transition: '0.2s'
-                                    }}
-                                  >
-                                    <IndianRupee size={13} /> Assign Cash Collector
-                                  </button>
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                    <button
+                                      disabled={!isDelivered}
+                                      title={!isDelivered ? 'Cash Collector can be assigned only after order delivery.' : 'Assign Cash Collector'}
+                                      onClick={() => {
+                                        if (!isDelivered) return;
+                                        setSelectedOrderId(order._id);
+                                        setShowCashModal(true);
+                                      }}
+                                      style={{
+                                        background: isDelivered ? 'rgba(16, 185, 129, 0.1)' : 'rgba(148, 163, 184, 0.08)',
+                                        border: isDelivered ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid var(--glass-border)',
+                                        color: isDelivered ? '#10b981' : 'var(--text-dim)',
+                                        padding: '8px 12px',
+                                        borderRadius: '10px',
+                                        fontSize: '11px',
+                                        fontWeight: 700,
+                                        cursor: isDelivered ? 'pointer' : 'not-allowed',
+                                        opacity: isDelivered ? 1 : 0.65,
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        gap: '6px',
+                                        transition: '0.2s'
+                                      }}
+                                    >
+                                      <IndianRupee size={13} /> Assign Cash Collector
+                                    </button>
+                                    {!isDelivered && (
+                                      <span style={{ fontSize: '10px', color: 'var(--text-dim)', lineHeight: '1.3' }}>
+                                        Cash Collector can be assigned only after order delivery.
+                                      </span>
+                                    )}
+                                  </div>
                                 );
                               }
                               return <span style={{ fontSize: '12px', color: 'var(--text-dim)' }}>—</span>;
@@ -3253,13 +3274,33 @@ const Orders = () => {
                       )}
 
                       {!isDriver && order.orderStatus !== 'Cancelled' && (
-                        <button
-                          onClick={() => { setSelectedOrderId(order._id); setShowCashModal(true); }}
-                          className="btn-primary"
-                          style={{ width: '100%', padding: '10px', background: order.cashPersonId ? 'rgba(16, 185, 129, 0.1)' : 'var(--primary)', color: order.cashPersonId ? '#10b981' : 'white' }}
-                        >
-                          <IndianRupee size={14} /> {order.cashPersonId ? `Cash: ${getCashCollectorDetails(order.cashPersonId)?.name || 'Assigned'}` : 'Assign Cash Collector'}
-                        </button>
+                        <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          <button
+                            disabled={order.orderStatus !== 'Delivered'}
+                            title={order.orderStatus !== 'Delivered' ? 'Cash Collector can be assigned only after order delivery.' : 'Assign Cash Collector'}
+                            onClick={() => {
+                              if (order.orderStatus !== 'Delivered') return;
+                              setSelectedOrderId(order._id);
+                              setShowCashModal(true);
+                            }}
+                            className="btn-primary"
+                            style={{
+                              width: '100%',
+                              padding: '10px',
+                              background: order.orderStatus !== 'Delivered' ? 'var(--glass-bg)' : (order.cashPersonId ? 'rgba(16, 185, 129, 0.1)' : 'var(--primary)'),
+                              color: order.orderStatus !== 'Delivered' ? 'var(--text-dim)' : (order.cashPersonId ? '#10b981' : 'white'),
+                              opacity: order.orderStatus !== 'Delivered' ? 0.65 : 1,
+                              cursor: order.orderStatus !== 'Delivered' ? 'not-allowed' : 'pointer'
+                            }}
+                          >
+                            <IndianRupee size={14} /> {order.cashPersonId ? `Cash: ${getCashCollectorDetails(order.cashPersonId)?.name || 'Assigned'}` : 'Assign Cash Collector'}
+                          </button>
+                          {order.orderStatus !== 'Delivered' && (
+                            <span style={{ fontSize: '11px', color: 'var(--text-dim)', textAlign: 'center' }}>
+                              Cash Collector can be assigned only after order delivery.
+                            </span>
+                          )}
+                        </div>
                       )}
 
                       {order.orderStatus === 'Delivered' && order.paymentMethod === 'COD' && order.paymentStatus !== 'Completed' && (
