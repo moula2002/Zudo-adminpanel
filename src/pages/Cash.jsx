@@ -45,6 +45,20 @@ const getTaskStatus = ({ collectionStatus, paymentStatus, pendingAmount, onlineV
   return collectionStatus || (['Paid', 'Completed'].includes(paymentStatus) ? 'Completed' : 'Pending');
 };
 
+const getTaskStatusLabel = (task, status) => {
+  if (task.onlineVerificationPending) return 'Awaiting verification';
+  if (status === 'Pending' && task.assignedRole === 'Cash Collector') return 'Pending CC';
+  if (status !== 'Completed') return status;
+
+  const method = task.paymentMethod?.trim().toLowerCase();
+  if (['cash', 'cod', 'cash at delivery'].includes(method)) return 'Paid Cash';
+  if (task.onlineTransactionId || task.onlinePaymentStatus === 'Verified' ||
+      ['online', 'upi', 'upi at delivery', 'razorpay', 'phonepe', 'cashfree', 'bank transfer'].includes(method)) {
+    return 'Paid online';
+  }
+  return 'Paid';
+};
+
 const Cash = () => {
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -896,6 +910,7 @@ const Cash = () => {
                 .map(t => {
                   const status = getTaskStatus(t);
                   const failed = status === 'Failed' || status === 'Cancelled';
+                  const remarks = status === 'Completed' ? '' : t.codRemarks?.trim();
                   return (
                   <tr key={t._id} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
                     <td style={{ padding: '10px 12px', fontWeight: 800, color: 'var(--primary)' }}>
@@ -913,15 +928,21 @@ const Cash = () => {
                     <td style={{ padding: '10px 12px', fontWeight: 700, color: '#22c55e' }}>₹{Number(t.collectedAmount || 0).toLocaleString('en-IN')}</td>
                     <td style={{ padding: '10px 12px', fontWeight: 700, color: '#f59e0b' }}>₹{Number(t.pendingAmount || 0).toLocaleString('en-IN')}</td>
                     <td style={{ padding: '10px 12px' }}>
-                      <span style={{
-                        padding: '3px 9px', borderRadius: '8px', fontSize: '11px', fontWeight: 700,
-                        background: status === 'Completed' ? 'rgba(34,197,94,0.14)' : failed ? 'rgba(239,68,68,0.14)' : 'rgba(245,158,11,0.14)',
-                        color: status === 'Completed' ? '#22c55e' : failed ? '#ef4444' : '#f59e0b'
-                      }}>
-                        {t.onlineVerificationPending ? 'Awaiting verification' : status}
-                      </span>
-                      {t.onlineTransactionId && <div style={{ fontSize: '11px', marginTop: '4px', overflowWrap: 'anywhere' }}>Transaction ID {t.onlineTransactionId}</div>}
-                      {t.codRemarks?.trim() && <div style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '4px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{t.codRemarks}</div>}
+                      <div style={{ display: 'flex', alignItems: 'flex-start', flexWrap: 'wrap', gap: '4px 8px' }}>
+                        <span style={{
+                          padding: '3px 9px', borderRadius: '8px', fontSize: '11px', fontWeight: 700, whiteSpace: 'nowrap',
+                          background: status === 'Completed' ? 'rgba(34,197,94,0.14)' : failed ? 'rgba(239,68,68,0.14)' : 'rgba(245,158,11,0.14)',
+                          color: status === 'Completed' ? '#22c55e' : failed ? '#ef4444' : '#f59e0b'
+                        }}>
+                          {getTaskStatusLabel(t, status)}
+                        </span>
+                        {(t.onlineTransactionId || remarks) && (
+                          <div style={{ flex: '1 1 100px', minWidth: 0, paddingTop: '3px', fontSize: '11px', overflowWrap: 'anywhere' }}>
+                            {t.onlineTransactionId && <div>Transaction ID {t.onlineTransactionId}</div>}
+                            {remarks && <div style={{ color: 'var(--text-dim)', whiteSpace: 'pre-wrap' }}>{remarks}</div>}
+                          </div>
+                        )}
+                      </div>
                     </td>
                     <td style={{ padding: '10px 12px', textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
@@ -972,6 +993,11 @@ const Cash = () => {
               </div>
               <button onClick={() => setHistoryModalTask(null)} style={{ background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}><X size={18} /></button>
             </div>
+            {historyModalTask.onlineTransactionId && (
+              <div style={{ fontSize: '12px', color: 'var(--text-dim)', marginBottom: '14px', overflowWrap: 'anywhere' }}>
+                Online transaction ID <strong style={{ color: 'var(--text-main)' }}>{historyModalTask.onlineTransactionId}</strong>
+              </div>
+            )}
             {(historyModalTask.codCollectionHistory || []).length === 0 ? (
               <div style={{ padding: '20px', textAlign: 'center', color: 'var(--text-dim)', fontSize: '12.5px' }}>No collection events recorded yet.</div>
             ) : (
@@ -982,7 +1008,9 @@ const Cash = () => {
                       <span>{h.collectorName || 'Collector'} ({h.collectorRole || 'Driver'}) — {h.status}</span>
                       <span style={{ color: '#22c55e' }}>+₹{Number(h.amount || 0).toLocaleString('en-IN')}</span>
                     </div>
-                    {h.notes && <div style={{ color: 'var(--text-dim)', marginTop: '3px', fontSize: '11.5px' }}>{h.notes}</div>}
+                    {getTaskStatus(historyModalTask) !== 'Completed' && h.notes && (
+                      <div style={{ color: 'var(--text-dim)', marginTop: '3px', fontSize: '11.5px' }}>{h.notes}</div>
+                    )}
                     <div style={{ color: 'var(--text-dim)', marginTop: '3px', fontSize: '10.5px' }}>{h.collectedAt ? new Date(h.collectedAt).toLocaleString() : '-'}</div>
                   </div>
                 ))}
