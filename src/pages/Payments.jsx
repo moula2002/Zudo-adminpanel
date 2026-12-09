@@ -65,6 +65,9 @@ const getCodCollectionStatus = (order) => {
   return order.codCollectionStatus;
 };
 
+const canVerifyOnlinePayment = (order) =>
+  order.paymentVerificationStatus === 'Pending' && Boolean(order.transactionId);
+
 const Payments = () => {
   // Navigation Tabs: 'sellers', 'cod', 'online', 'audit', 'invoices'
   const [activeTab, setActiveTab] = useState('sellers');
@@ -103,7 +106,7 @@ const Payments = () => {
   const [paymentMethodFilter, setPaymentMethodFilter] = useState('All');
   const [paymentStatusFilter, setPaymentStatusFilter] = useState('All');
   const [codCollectionFilter, setCodCollectionFilter] = useState('All');
-  const [onlineVerificationFilter, setOnlineVerificationFilter] = useState('Pending');
+  const [onlineVerificationFilter, setOnlineVerificationFilter] = useState('All');
 
   // Manual Settlement Modal States
   const [showSettleModal, setShowSettleModal] = useState(false);
@@ -396,7 +399,7 @@ const Payments = () => {
   // COD & Online Order Actions Handler
   // --------------------------------------------------------------------------
   const openOrderAction = (order, type, action) => {
-    if (orderActionInFlight.current) return;
+    if (orderActionInFlight.current || (action === 'VERIFY_PAYMENT' && !canVerifyOnlinePayment(order))) return;
     setSelectedOrderAction({ order, type, action });
     setActionRemarks('');
     setActionReference(order.codReference || order.transactionId || '');
@@ -409,7 +412,7 @@ const Payments = () => {
     if (!selectedOrderAction || orderActionInFlight.current) return;
 
     const { order, type, action } = selectedOrderAction;
-    if (verifyingOnlinePayment && (!transactionConfirmed || !order.transactionId || order.paymentVerificationStatus !== 'Pending')) return;
+    if (verifyingOnlinePayment && (!transactionConfirmed || !canVerifyOnlinePayment(order))) return;
 
     orderActionInFlight.current = true;
     setActionLoading(true);
@@ -423,22 +426,13 @@ const Payments = () => {
         });
         toast.success(`COD order successfully updated: ${action.replace('_', ' ')}`);
       } else {
-        const { data } = await api.put(
+        await api.put(
           `/payments/online-orders/${order._id}/status`,
           verifyingOnlinePayment
             ? { action: 'VERIFY_PAYMENT' }
             : { action, transactionId: actionReference, remarks: actionRemarks }
         );
         if (verifyingOnlinePayment) {
-          setOnlineOrders(orders => orders.map(row => row._id === order._id
-            ? {
-                ...row,
-                transactionId: data.order?.onlineTransactionId || row.transactionId,
-                paymentVerificationStatus: data.order?.onlinePaymentStatus || 'Verified',
-                paymentDate: data.order?.paidAt || row.paymentDate
-              }
-            : row
-          ));
           toast.success('Online payment verified.');
         } else {
           toast.success('Seller settlement approved.');
@@ -1375,7 +1369,7 @@ const Payments = () => {
                 <CreditCard size={20} style={{ color: '#3b82f6' }} /> Customer Online Payment Records
               </h2>
               <p style={{ fontSize: '12px', color: 'var(--text-dim)', margin: '2px 0 0 0' }}>
-                Verify and manage customer payments processed through online gateways, UPI, and net banking
+                View online payment history and review payments awaiting verification.
               </p>
             </div>
           </div>
@@ -1404,9 +1398,9 @@ const Payments = () => {
                 className="input-field"
                 style={{ height: '42px', fontSize: '13px', borderRadius: '12px', padding: '0 12px' }}
               >
-                <option value="All">All Verification Statuses</option>
+                <option value="All">All Payment Statuses</option>
                 <option value="Pending">Pending Verification</option>
-                <option value="Verified">Verified</option>
+                <option value="Verified">Completed</option>
                 <option value="Failed">Failed</option>
                 <option value="Refunded">Refunded</option>
               </select>
@@ -1439,7 +1433,7 @@ const Payments = () => {
                     <th style={{ padding: '16px 20px', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Amount</th>
                     <th style={{ padding: '16px 20px', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Gateway & Txn</th>
                     <th style={{ padding: '16px 20px', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Payment Date</th>
-                    <th style={{ padding: '16px 20px', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Verification Status</th>
+                    <th style={{ padding: '16px 20px', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Payment Status</th>
                     <th style={{ padding: '16px 20px', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Seller Settlement</th>
                     <th style={{ padding: '16px 20px', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', textAlign: 'right' }}>Actions</th>
                   </tr>
@@ -1518,7 +1512,7 @@ const Payments = () => {
                               color: verBadge.text,
                               border: `1px solid ${verBadge.border}`
                             }}>
-                              {order.paymentVerificationStatus}
+                              {order.paymentVerificationStatus === 'Verified' ? 'Completed' : order.paymentVerificationStatus}
                             </span>
                           </td>
 
@@ -1538,7 +1532,7 @@ const Payments = () => {
 
                           <td style={{ padding: '16px 20px', textAlign: 'right' }}>
                             <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                              {order.paymentVerificationStatus === 'Pending' && order.transactionId && (
+                              {canVerifyOnlinePayment(order) && (
                                 <button
                                   onClick={() => openOrderAction(order, 'online', 'VERIFY_PAYMENT')}
                                   style={{
