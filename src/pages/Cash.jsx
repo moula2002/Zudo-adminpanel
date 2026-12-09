@@ -1,5 +1,5 @@
 import toast from 'react-hot-toast';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import axios from '../utils/api';
 import {
   Plus,
@@ -59,6 +59,13 @@ const getTaskStatusLabel = (task, status) => {
   return 'Paid';
 };
 
+const canVerifyOnlinePayment = (task) =>
+  task?.onlineVerificationPending === true &&
+  task.paymentStatus === 'Pending' &&
+  task.onlinePaymentStatus === 'Pending' &&
+  Boolean(task.onlineTransactionId?.trim()) &&
+  !['Cancelled', 'Returned', 'Rejected', 'Rejected by Seller'].includes(task.orderStatus);
+
 const Cash = () => {
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -117,6 +124,8 @@ const Cash = () => {
   const [taskSearch, setTaskSearch] = useState('');
   const [activeSection, setActiveSection] = useState('all'); // 'all' | 'reconciliation' | 'history'
   const [historyModalTask, setHistoryModalTask] = useState(null);
+  const [verifyingOrderId, setVerifyingOrderId] = useState(null);
+  const verificationInFlight = useRef(false);
 
   useEffect(() => {
     const handleResize = () => {
@@ -137,9 +146,59 @@ const Cash = () => {
       const { data } = await axios.get('/cashcollectors/reconciliation', { skipCache: true });
       if (data && data.summary) {
         setReconciliation(data);
+        return data;
       }
     } catch (error) {
       console.error('Error fetching cash reconciliation:', error);
+    }
+    return null;
+  };
+
+  const handleVerifyOnlinePayment = async (task) => {
+    if (verificationInFlight.current || !canVerifyOnlinePayment(task)) return;
+
+    verificationInFlight.current = true;
+    setVerifyingOrderId(task._id);
+    try {
+      const current = await fetchReconciliation();
+      if (!current) {
+        toast.error('Could not refresh the payment. Try again.');
+        return;
+      }
+
+      const latest = current.tasks?.find((order) => order._id === task._id);
+      if (!canVerifyOnlinePayment(latest)) {
+        toast.error('This payment is no longer pending verification.');
+        return;
+      }
+      if (latest.onlineTransactionId !== task.onlineTransactionId ||
+          latest.expectedAmount !== task.expectedAmount) {
+        toast.error('Payment details changed. Review the updated transaction before verifying.');
+        return;
+      }
+
+      const amount = Number(latest.expectedAmount).toLocaleString('en-IN', {
+        style: 'currency',
+        currency: 'INR'
+      });
+      if (!window.confirm(
+        'Mark order #' + latest.orderRef + ' as paid online?\n\n' +
+        'Confirm that transaction ' + latest.onlineTransactionId + ' for ' + amount +
+        ' matches your bank or payment provider record.'
+      )) return;
+
+      await axios.put('/payments/online-orders/' + latest._id + '/status', {
+        action: 'VERIFY_PAYMENT'
+      });
+
+      const updated = await fetchReconciliation();
+      toast.success(updated ? 'Online payment verified.' : 'Payment verified. Refresh to update the list.');
+    } catch (error) {
+      await fetchReconciliation();
+      toast.error(error.response?.data?.message || 'Could not confirm the payment. Check the latest status.');
+    } finally {
+      verificationInFlight.current = false;
+      setVerifyingOrderId(null);
     }
   };
 
@@ -938,7 +997,23 @@ const Cash = () => {
                         </span>
                         {(t.onlineTransactionId || remarks) && (
                           <div style={{ flex: '1 1 100px', minWidth: 0, paddingTop: '3px', fontSize: '11px', overflowWrap: 'anywhere' }}>
-                            {t.onlineTransactionId && <div>Transaction ID {t.onlineTransactionId}</div>}
+                            {t.onlineTransactionId && (
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                <span>Transaction ID {t.onlineTransactionId}</span>
+                                {canVerifyOnlinePayment(t) && (
+                                  <button
+                                    type="button"
+                                    title="Verify online payment"
+                                    aria-label={'Verify online payment for ' + t.orderRef}
+                                    disabled={verifyingOrderId !== null}
+                                    onClick={() => handleVerifyOnlinePayment(t)}
+                                    style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0, padding: '3px', borderRadius: '5px', border: '1px solid rgba(34,197,94,0.35)', background: 'rgba(34,197,94,0.12)', color: '#22c55e', cursor: verifyingOrderId !== null ? 'wait' : 'pointer' }}
+                                  >
+                                    {verifyingOrderId === t._id ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+                                  </button>
+                                )}
+                              </div>
+                            )}
                             {remarks && <div style={{ color: 'var(--text-dim)', whiteSpace: 'pre-wrap' }}>{remarks}</div>}
                           </div>
                         )}
