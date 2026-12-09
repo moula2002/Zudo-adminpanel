@@ -65,9 +65,6 @@ const getCodCollectionStatus = (order) => {
   return order.codCollectionStatus;
 };
 
-const canVerifyOnlinePayment = (order) =>
-  order.paymentVerificationStatus === 'Pending' && Boolean(order.transactionId);
-
 const Payments = () => {
   // Navigation Tabs: 'sellers', 'cod', 'online', 'audit', 'invoices'
   const [activeTab, setActiveTab] = useState('sellers');
@@ -137,10 +134,9 @@ const Payments = () => {
   const [selectedOrderAction, setSelectedOrderAction] = useState(null); // { order, type: 'cod' | 'online', action: string }
   const [actionRemarks, setActionRemarks] = useState('');
   const [actionReference, setActionReference] = useState('');
-  const [transactionConfirmed, setTransactionConfirmed] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const orderActionInFlight = useRef(false);
-  const verifyingOnlinePayment = selectedOrderAction?.action === 'VERIFY_PAYMENT';
+  const approvingSellerSettlement = selectedOrderAction?.action === 'APPROVE_SETTLEMENT';
 
   // Invoice Modal States
   const [showSellerInvoicesModal, setShowSellerInvoicesModal] = useState(false);
@@ -399,11 +395,10 @@ const Payments = () => {
   // COD & Online Order Actions Handler
   // --------------------------------------------------------------------------
   const openOrderAction = (order, type, action) => {
-    if (orderActionInFlight.current || (action === 'VERIFY_PAYMENT' && !canVerifyOnlinePayment(order))) return;
+    if (orderActionInFlight.current) return;
     setSelectedOrderAction({ order, type, action });
     setActionRemarks('');
-    setActionReference(order.codReference || order.transactionId || '');
-    setTransactionConfirmed(false);
+    setActionReference(type === 'cod' ? order.codReference || '' : '');
     setShowOrderActionModal(true);
   };
 
@@ -412,7 +407,6 @@ const Payments = () => {
     if (!selectedOrderAction || orderActionInFlight.current) return;
 
     const { order, type, action } = selectedOrderAction;
-    if (verifyingOnlinePayment && (!transactionConfirmed || !canVerifyOnlinePayment(order))) return;
 
     orderActionInFlight.current = true;
     setActionLoading(true);
@@ -426,17 +420,11 @@ const Payments = () => {
         });
         toast.success(`COD order successfully updated: ${action.replace('_', ' ')}`);
       } else {
-        await api.put(
-          `/payments/online-orders/${order._id}/status`,
-          verifyingOnlinePayment
-            ? { action: 'VERIFY_PAYMENT' }
-            : { action, transactionId: actionReference, remarks: actionRemarks }
-        );
-        if (verifyingOnlinePayment) {
-          toast.success('Online payment verified.');
-        } else {
-          toast.success('Seller settlement approved.');
-        }
+        await api.put(`/payments/online-orders/${order._id}/status`, {
+          action,
+          remarks: actionRemarks.trim() || undefined
+        });
+        toast.success('Seller settlement approved.');
         await fetchOnlineOrders();
       }
 
@@ -1369,7 +1357,7 @@ const Payments = () => {
                 <CreditCard size={20} style={{ color: '#3b82f6' }} /> Customer Online Payment Records
               </h2>
               <p style={{ fontSize: '12px', color: 'var(--text-dim)', margin: '2px 0 0 0' }}>
-                View online payment history and review payments awaiting verification.
+                View online payment history and seller settlement status.
               </p>
             </div>
           </div>
@@ -1399,7 +1387,7 @@ const Payments = () => {
                 style={{ height: '42px', fontSize: '13px', borderRadius: '12px', padding: '0 12px' }}
               >
                 <option value="All">All Payment Statuses</option>
-                <option value="Pending">Pending Verification</option>
+                <option value="Pending">Pending</option>
                 <option value="Verified">Completed</option>
                 <option value="Failed">Failed</option>
                 <option value="Refunded">Refunded</option>
@@ -1447,7 +1435,7 @@ const Payments = () => {
                             {onlineOrdersError}{' '}
                             <button type="button" onClick={() => fetchOnlineOrders()} className="btn-primary">Retry</button>
                           </div>
-                        ) : onlineVerificationFilter === 'Pending' ? 'No matching payments awaiting verification.' : 'No online payment orders found.'}
+                        ) : onlineVerificationFilter === 'Pending' ? 'No matching pending payments.' : 'No online payment orders found.'}
                       </td>
                     </tr>
                   ) : (
@@ -1532,25 +1520,6 @@ const Payments = () => {
 
                           <td style={{ padding: '16px 20px', textAlign: 'right' }}>
                             <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                              {canVerifyOnlinePayment(order) && (
-                                <button
-                                  onClick={() => openOrderAction(order, 'online', 'VERIFY_PAYMENT')}
-                                  style={{
-                                    padding: '6px 10px',
-                                    borderRadius: '8px',
-                                    background: 'rgba(34, 197, 94, 0.15)',
-                                    color: '#22c55e',
-                                    border: '1px solid rgba(34, 197, 94, 0.3)',
-                                    fontSize: '11px',
-                                    fontWeight: 700,
-                                    cursor: 'pointer'
-                                  }}
-                                  title="Verify Payment"
-                                >
-                                  Review and verify
-                                </button>
-                              )}
-
                               <button
                                 onClick={() => openOrderAction(order, 'online', 'APPROVE_SETTLEMENT')}
                                 style={{
@@ -1565,7 +1534,7 @@ const Payments = () => {
                                 }}
                                 title="Approve Seller Settlement"
                               >
-                                Approve
+                                Approve seller settlement
                               </button>
                             </div>
                           </td>
@@ -2754,7 +2723,7 @@ const Payments = () => {
           }}>
             <button
               type="button"
-              aria-label="Close payment confirmation"
+              aria-label="Close order action"
               disabled={actionLoading}
               onClick={() => setShowOrderActionModal(false)}
               style={{
@@ -2771,60 +2740,44 @@ const Payments = () => {
             </button>
 
             <h3 id="order-action-title" style={{ fontSize: '20px', fontWeight: 800, margin: '0 0 4px 0' }}>
-              {verifyingOnlinePayment ? 'Verify online payment' : 'Confirm Payment Action'}
+              {approvingSellerSettlement ? 'Approve seller settlement' : 'Confirm cash collection action'}
             </h3>
             <p style={{ color: 'var(--text-dim)', fontSize: '13px', margin: '0 0 20px 0' }}>
-              Order #{selectedOrderAction.order.orderRef} • ₹{safeFormatCurrency(verifyingOnlinePayment ? selectedOrderAction.order.onlinePaymentAmount : selectedOrderAction.order.orderAmount ?? selectedOrderAction.order.onlinePaymentAmount, 2)}
+              Order #{selectedOrderAction.order.orderRef} • ₹{safeFormatCurrency(selectedOrderAction.order.orderAmount ?? selectedOrderAction.order.onlinePaymentAmount, 2)}
             </p>
 
             <form onSubmit={handleOrderActionSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              {verifyingOnlinePayment ? (
-                <>
-                  <div style={{ fontSize: '13px', overflowWrap: 'anywhere' }}>
-                    Transaction ID <strong>{selectedOrderAction.order.transactionId}</strong>
-                  </div>
-                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '13px' }}>
-                    <input
-                      type="checkbox"
-                      required
-                      checked={transactionConfirmed}
-                      disabled={actionLoading}
-                      onChange={e => setTransactionConfirmed(e.target.checked)}
-                    />
-                    I confirmed the transaction ID and amount against the bank or payment provider.
-                  </label>
-                </>
-              ) : (
-                <>
-                  <div style={{ padding: '12px', background: 'rgba(99, 102, 241, 0.1)', border: '1px solid rgba(99, 102, 241, 0.2)', borderRadius: '12px', fontSize: '13px' }}>
-                    {selectedOrderAction.action === 'MARK_COLLECTED'
-                      ? 'Confirm that the full order amount has been collected.'
-                      : selectedOrderAction.action.replaceAll('_', ' ')}
-                  </div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)' }}>
-                    REFERENCE NUMBER (OPTIONAL)
-                    <input
-                      type="text"
-                      placeholder="e.g. Gateway transaction ID or Driver slip no"
-                      value={actionReference}
-                      onChange={e => setActionReference(e.target.value)}
-                      className="input-field"
-                      style={{ height: '42px', fontSize: '13px', marginTop: '6px' }}
-                    />
-                  </label>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)' }}>
-                    ADMIN REMARKS
-                    <textarea
-                      placeholder="Add notes for audit trail..."
-                      value={actionRemarks}
-                      onChange={e => setActionRemarks(e.target.value)}
-                      className="input-field"
-                      rows="3"
-                      style={{ fontSize: '13px', marginTop: '6px' }}
-                    />
-                  </label>
-                </>
+              <div style={{ padding: '12px', background: 'rgba(99, 102, 241, 0.1)', border: '1px solid rgba(99, 102, 241, 0.2)', borderRadius: '12px', fontSize: '13px' }}>
+                {approvingSellerSettlement
+                  ? 'Confirm approval of the seller settlement for this order.'
+                  : selectedOrderAction.action === 'MARK_COLLECTED'
+                    ? 'Confirm that the full order amount has been collected.'
+                    : 'Verify the cash collected for this order.'}
+              </div>
+              {selectedOrderAction.type === 'cod' && (
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)' }}>
+                  REFERENCE NUMBER (OPTIONAL)
+                  <input
+                    type="text"
+                    placeholder="e.g. Driver slip number"
+                    value={actionReference}
+                    onChange={e => setActionReference(e.target.value)}
+                    className="input-field"
+                    style={{ height: '42px', fontSize: '13px', marginTop: '6px' }}
+                  />
+                </label>
               )}
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)' }}>
+                ADMIN REMARKS
+                <textarea
+                  placeholder="Add notes for audit trail..."
+                  value={actionRemarks}
+                  onChange={e => setActionRemarks(e.target.value)}
+                  className="input-field"
+                  rows="3"
+                  style={{ fontSize: '13px', marginTop: '6px' }}
+                />
+              </label>
 
               <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
                 <button
@@ -2847,7 +2800,7 @@ const Payments = () => {
 
                 <button
                   type="submit"
-                  disabled={actionLoading || (verifyingOnlinePayment && !transactionConfirmed)}
+                  disabled={actionLoading}
                   className="btn-primary"
                   style={{
                     flex: '2',
@@ -2862,7 +2815,7 @@ const Payments = () => {
                   }}
                 >
                   {actionLoading ? <Loader2 className="animate-spin" size={16} /> : <Check size={16} />}
-                  <span>{verifyingOnlinePayment ? 'Verify payment' : 'Confirm Action'}</span>
+                  <span>{approvingSellerSettlement ? 'Approve settlement' : 'Confirm action'}</span>
                 </button>
               </div>
             </form>

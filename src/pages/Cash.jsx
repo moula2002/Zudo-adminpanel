@@ -46,7 +46,7 @@ const getTaskStatus = ({ collectionStatus, paymentStatus, pendingAmount, onlineV
 };
 
 const getTaskStatusLabel = (task, status) => {
-  if (task.onlineVerificationPending) return 'Awaiting verification';
+  if (task.onlineVerificationPending) return 'Online payment pending';
   if (status === 'Pending' && task.assignedRole === 'Cash Collector') return 'Pending CC';
   if (status !== 'Completed') return status;
 
@@ -697,7 +697,7 @@ const Cash = () => {
               Automatic Cash Collection & Reconciliation
             </h3>
             <p style={{ fontSize: '12px', color: 'var(--text-dim)', margin: '2px 0 0' }}>
-              Collection balances update as cash collectors and drivers record payments and admins verify online transactions.
+              Collection balances update when cash collectors and drivers record payments.
             </p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
