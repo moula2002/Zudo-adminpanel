@@ -1690,14 +1690,13 @@ const Payments = () => {
                     <th style={{ padding: '16px 20px', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Orders</th>
                     <th style={{ padding: '16px 20px', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Gross Sales</th>
                     <th style={{ padding: '16px 20px', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Commission</th>
-                    <th style={{ padding: '16px 20px', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Status</th>
                     <th style={{ padding: '16px 20px', fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {sellerInvoices.length === 0 ? (
                     <tr>
-                      <td colSpan="8" style={{ padding: '60px', textAlign: 'center', color: 'var(--text-dim)' }}>
+                      <td colSpan="7" style={{ padding: '60px', textAlign: 'center', color: 'var(--text-dim)' }}>
                         No generated invoices found.
                       </td>
                     </tr>
@@ -1721,18 +1720,6 @@ const Payments = () => {
                         </td>
                         <td style={{ padding: '16px 20px', color: '#ec4899', fontWeight: 600 }}>
                           ₹{safeFormatCurrency(inv.totalCommission)}
-                        </td>
-                        <td style={{ padding: '16px 20px' }}>
-                          <span style={{ 
-                            padding: '4px 10px', 
-                            borderRadius: '8px', 
-                            fontSize: '12px', 
-                            fontWeight: 700,
-                            background: inv.status === 'Cleared' ? 'rgba(34, 197, 94, 0.15)' : 'rgba(234, 179, 8, 0.15)',
-                            color: inv.status === 'Cleared' ? '#22c55e' : '#eab308'
-                          }}>
-                            {inv.status}
-                          </span>
                         </td>
                         <td style={{ padding: '16px 20px', textAlign: 'right' }}>
                           <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>

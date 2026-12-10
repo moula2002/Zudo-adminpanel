@@ -1299,21 +1299,20 @@ const Invoices = () => {
                   <th style={{ padding: '18px 24px', color: 'var(--text-dim)', fontSize: '12px', fontWeight: 700 }}>CUSTOMER / SELLER</th>
                   <th style={{ padding: '18px 24px', color: 'var(--text-dim)', fontSize: '12px', fontWeight: 700 }}>DATE</th>
                   <th style={{ padding: '18px 24px', color: 'var(--text-dim)', fontSize: '12px', fontWeight: 700 }}>AMOUNT / TYPE</th>
-                  <th style={{ padding: '18px 24px', color: 'var(--text-dim)', fontSize: '12px', fontWeight: 700 }}>STATUS</th>
                   <th style={{ padding: '18px 24px', color: 'var(--text-dim)', fontSize: '12px', fontWeight: 700, textAlign: 'right' }}>ACTIONS</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan="6" style={{ padding: '60px', textAlign: 'center' }}>
+                    <td colSpan="5" style={{ padding: '60px', textAlign: 'center' }}>
                       <div className="animate-spin" style={{ display: 'inline-block', color: 'var(--primary)' }}><Receipt size={28} /></div>
                       <div style={{ marginTop: '10px', color: 'var(--text-dim)', fontSize: '13px' }}>Loading seller invoices...</div>
                     </td>
                   </tr>
                 ) : paginatedSellerInvoices.length === 0 ? (
                   <tr>
-                    <td colSpan="6" style={{ padding: '60px', textAlign: 'center', color: 'var(--text-dim)' }}>
+                    <td colSpan="5" style={{ padding: '60px', textAlign: 'center', color: 'var(--text-dim)' }}>
                       No seller invoices match the selected filter criteria.
                     </td>
                   </tr>
@@ -1407,18 +1406,6 @@ const Invoices = () => {
                             <div style={{ fontSize: '11px', color: 'var(--text-dim)' }}>Seller Generated Invoice</div>
                           </>
                         )}
-                      </td>
-                      <td style={{ padding: '16px 24px' }}>
-                        <span style={{ 
-                          padding: '6px 12px', 
-                          borderRadius: '20px', 
-                          fontSize: '11px', 
-                          fontWeight: 700,
-                          background: inv.status === 'Cleared' ? 'rgba(34, 197, 94, 0.1)' : 'rgba(234, 179, 8, 0.1)',
-                          color: inv.status === 'Cleared' ? '#22c55e' : '#eab308'
-                        }}>
-                          {inv.status}
-                        </span>
                       </td>
                       <td style={{ padding: '16px 24px', textAlign: 'right' }}>
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
@@ -2424,30 +2411,14 @@ const Invoices = () => {
                 </div>
               </div>
 
-              <div style={{ padding: '16px', background: 'rgba(255,255,255,0.03)', borderRadius: '16px', border: '1px solid var(--border-color)' }}>
-                {!(selectedSellerInvoice.isManual || selectedSellerInvoice.serialNumber || (!selectedSellerInvoice.orderId && (!selectedSellerInvoice.orders || selectedSellerInvoice.orders.length === 0) && Number(selectedSellerInvoice.orderCount || 0) === 0)) ? (
-                  <>
-                    <span style={{ fontSize: '11px', color: 'var(--text-dim)', display: 'block', textTransform: 'uppercase', fontWeight: 700 }}>Total Amount & Status</span>
-                    <div style={{ fontSize: '20px', fontWeight: 800, color: '#22c55e', marginTop: '4px' }}>
-                      ₹{Number(selectedSellerInvoice.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </div>
-                  </>
-                ) : (
-                  <span style={{ fontSize: '11px', color: 'var(--text-dim)', display: 'block', textTransform: 'uppercase', fontWeight: 700 }}>Status</span>
-                )}
-                <span style={{ 
-                  display: 'inline-block',
-                  marginTop: '6px',
-                  padding: '3px 10px', 
-                  borderRadius: '12px', 
-                  fontSize: '11px', 
-                  fontWeight: 800,
-                  background: selectedSellerInvoice.status === 'Cleared' ? 'rgba(34, 197, 94, 0.15)' : 'rgba(234, 179, 8, 0.15)',
-                  color: selectedSellerInvoice.status === 'Cleared' ? '#22c55e' : '#eab308'
-                }}>
-                  {selectedSellerInvoice.status || 'Pending'}
-                </span>
-              </div>
+              {!(selectedSellerInvoice.isManual || selectedSellerInvoice.serialNumber || (!selectedSellerInvoice.orderId && (!selectedSellerInvoice.orders || selectedSellerInvoice.orders.length === 0) && Number(selectedSellerInvoice.orderCount || 0) === 0)) && (
+                <div style={{ padding: '16px', background: 'rgba(255,255,255,0.03)', borderRadius: '16px', border: '1px solid var(--border-color)' }}>
+                  <span style={{ fontSize: '11px', color: 'var(--text-dim)', display: 'block', textTransform: 'uppercase', fontWeight: 700 }}>Total Amount</span>
+                  <div style={{ fontSize: '20px', fontWeight: 800, color: '#22c55e', marginTop: '4px' }}>
+                    ₹{Number(selectedSellerInvoice.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Uploaded Documents & Images Section */}
