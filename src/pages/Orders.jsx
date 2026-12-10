@@ -139,6 +139,8 @@ const Orders = () => {
   const [activeType, setActiveType] = useState(user.targetSegment && user.targetSegment !== 'Both' ? user.targetSegment : 'All');
   const [cashStats, setCashStats] = useState({ b2b: 0, b2c: 0 });
   const [cashCollectors, setCashCollectors] = useState([]);
+  const [assigningCashCollectorId, setAssigningCashCollectorId] = useState(null);
+  const [assigningDriverId, setAssigningDriverId] = useState(null);
   const [dateFilter, setDateFilter] = useState('');
   const [viewingOrder, setViewingOrder] = useState(null);
   const [viewingOrderLoading, setViewingOrderLoading] = useState(false);
@@ -3351,41 +3353,61 @@ const Orders = () => {
           <div className="glass-card" style={{ width: '100%', maxWidth: '400px', borderRadius: '32px' }}>
             <div style={{ padding: '24px 32px', borderBottom: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ fontSize: '20px', fontWeight: 800 }}>Cash Collection Team</h3>
-              <button onClick={() => setShowCashModal(false)} style={{ background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}><XCircle size={24} /></button>
+              <button
+                disabled={Boolean(assigningCashCollectorId)}
+                onClick={() => setShowCashModal(false)}
+                style={{ background: 'none', border: 'none', color: 'var(--text-dim)', cursor: assigningCashCollectorId ? 'not-allowed' : 'pointer', opacity: assigningCashCollectorId ? 0.5 : 1 }}
+              >
+                <XCircle size={24} />
+              </button>
             </div>
             <div style={{ padding: '24px', maxHeight: '400px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {cashCollectors.length === 0 ? (
                 <p style={{ textAlign: 'center', color: 'var(--text-dim)', padding: '20px' }}>No cash collectors found</p>
-              ) : cashCollectors.map(collector => (
+              ) : cashCollectors.map(collector => {
+                const isAssigningThis = assigningCashCollectorId === collector._id;
+                const isAnyAssigning = Boolean(assigningCashCollectorId);
+                return (
                 <button
                   key={collector._id}
+                  disabled={isAnyAssigning}
                   onClick={async () => {
+                    if (isAnyAssigning) return;
+                    setAssigningCashCollectorId(collector._id);
                     try {
                       const { data: updatedOrder } = await axios.put(`/orders/${selectedOrderId}/assign-cash`, { cashPersonId: collector._id });
                       if (updatedOrder?._id) {
                         setOrders(prev => prev.map(o => o._id === updatedOrder._id ? updatedOrder : o));
+                      } else {
+                        setOrders(prev => prev.map(o => o._id === selectedOrderId ? { ...o, cashPersonId: collector } : o));
                       }
                       setShowCashModal(false);
                       toast.success(`Cash Collector ${collector.name} assigned`);
-                      fetchOrders(true);
+                      fetchOrders(true).catch(() => {});
                     } catch (err) {
                       toast.error(err.response?.data?.message || 'Failed to assign cash collector');
+                    } finally {
+                      setAssigningCashCollectorId(null);
                     }
                   }}
                   style={{
                     display: 'flex', alignItems: 'center', gap: '16px', padding: '16px', borderRadius: '20px',
-                    background: 'var(--card-bg)', border: '1px solid var(--glass-border)', color: 'var(--text-main)', cursor: 'pointer',
+                    background: 'var(--card-bg)',
+                    border: isAssigningThis ? '1px solid #10b981' : '1px solid var(--glass-border)',
+                    color: 'var(--text-main)',
+                    cursor: isAnyAssigning ? 'not-allowed' : 'pointer',
+                    opacity: isAnyAssigning && !isAssigningThis ? 0.55 : 1,
                     transition: '0.2s'
                   }}
-                  onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--primary)'}
-                  onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--glass-border)'}
+                  onMouseEnter={(e) => { if (!isAnyAssigning) e.currentTarget.style.borderColor = 'var(--primary)'; }}
+                  onMouseLeave={(e) => { if (!isAssigningThis) e.currentTarget.style.borderColor = 'var(--glass-border)'; }}
                 >
                   <div style={{
                     width: '40px', height: '40px', borderRadius: '10px',
                     background: collector.role ? 'var(--primary)' : '#10b981',
                     display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold'
                   }}>
-                    {collector.name[0]}
+                    {isAssigningThis ? <Loader2 size={18} className="animate-spin" style={{ color: '#fff' }} /> : collector.name[0]}
                   </div>
                   <div style={{ flex: 1, textAlign: 'left' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -3395,13 +3417,14 @@ const Orders = () => {
                         background: collector.isDriver ? 'rgba(168, 85, 247, 0.1)' : collector.role ? 'rgba(99, 102, 241, 0.1)' : 'rgba(16, 185, 129, 0.1)',
                         color: collector.isDriver ? '#a855f7' : collector.role ? 'var(--primary)' : '#10b981'
                       }}>
-                        {collector.isDriver ? 'DRIVER' : collector.role ? collector.role.replace('_', ' ').toUpperCase() : 'B2B COLLECTOR'}
+                        {isAssigningThis ? 'ASSIGNING...' : (collector.isDriver ? 'DRIVER' : collector.role ? collector.role.replace('_', ' ').toUpperCase() : 'B2B COLLECTOR')}
                       </span>
                     </div>
                     <p style={{ fontSize: '11px', color: 'var(--text-dim)', margin: '2px 0 0' }}>{collector.phone || collector.email}</p>
                   </div>
                 </button>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
@@ -3413,34 +3436,69 @@ const Orders = () => {
           <div className="glass-card" style={{ width: '100%', maxWidth: '400px', borderRadius: '32px' }}>
             <div style={{ padding: '24px 32px', borderBottom: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ fontSize: '20px', fontWeight: 800 }}>Dispatch Hub</h3>
-              <button onClick={() => setShowDriverModal(false)} style={{ background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}><XCircle size={24} /></button>
+              <button
+                disabled={Boolean(assigningDriverId)}
+                onClick={() => setShowDriverModal(false)}
+                style={{ background: 'none', border: 'none', color: 'var(--text-dim)', cursor: assigningDriverId ? 'not-allowed' : 'pointer', opacity: assigningDriverId ? 0.5 : 1 }}
+              >
+                <XCircle size={24} />
+              </button>
             </div>
             <div style={{ padding: '24px', maxHeight: '400px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {drivers.map(driver => (
+              {drivers.map(driver => {
+                const isAssigningThis = assigningDriverId === driver._id;
+                const isAnyAssigning = Boolean(assigningDriverId);
+                return (
                 <button
                   key={driver._id}
+                  disabled={isAnyAssigning}
                   onClick={async () => {
+                    if (isAnyAssigning) return;
+                    setAssigningDriverId(driver._id);
                     try {
+                      let updatedOrder = null;
                       if (driverModalType === 'return') {
-                        await axios.put(`/orders/${selectedOrderId}/assign-return-driver`, { driverId: driver._id });
+                        const res = await axios.put(`/orders/${selectedOrderId}/assign-return-driver`, { driverId: driver._id });
+                        updatedOrder = res.data;
                       } else {
-                        await axios.put(`/orders/${selectedOrderId}/ship`, { driverId: driver._id, outForDelivery: true });
+                        const res = await axios.put(`/orders/${selectedOrderId}/ship`, { driverId: driver._id, outForDelivery: true });
+                        updatedOrder = res.data;
+                      }
+                      if (updatedOrder?._id) {
+                        setOrders(prev => prev.map(o => o._id === updatedOrder._id ? updatedOrder : o));
+                      } else {
+                        setOrders(prev => prev.map(o => o._id === selectedOrderId ? {
+                          ...o,
+                          ...(driverModalType === 'return' ? { returnDriverId: driver } : { driverId: driver, orderStatus: 'Out for Delivery' })
+                        } : o));
                       }
                       setShowDriverModal(false);
-                      fetchOrders();
+                      toast.success(`Driver ${driver.name} assigned`);
+                      fetchOrders(true).catch(() => {});
                     } catch (error) {
-                      toast.error('Failed to assign driver');
+                      toast.error(error.response?.data?.message || 'Failed to assign driver');
+                    } finally {
+                      setAssigningDriverId(null);
                     }
                   }}
                   style={{
                     display: 'flex', alignItems: 'center', gap: '16px', padding: '16px', borderRadius: '20px',
-                    background: 'var(--card-bg)', border: '1px solid var(--glass-border)', color: 'var(--text-main)', cursor: 'pointer'
+                    background: 'var(--card-bg)',
+                    border: isAssigningThis ? '1px solid var(--primary)' : '1px solid var(--glass-border)',
+                    color: 'var(--text-main)',
+                    cursor: isAnyAssigning ? 'not-allowed' : 'pointer',
+                    opacity: isAnyAssigning && !isAssigningThis ? 0.55 : 1,
+                    transition: '0.2s'
                   }}
                 >
-                  <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold' }}>{driver.name[0]}</div>
+                  <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold' }}>
+                    {isAssigningThis ? <Loader2 size={18} className="animate-spin" style={{ color: '#fff' }} /> : driver.name[0]}
+                  </div>
                   <div style={{ flex: 1, textAlign: 'left' }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                      <p style={{ fontWeight: 700, fontSize: '15px', margin: 0 }}>{driver.name}</p>
+                      <p style={{ fontWeight: 700, fontSize: '15px', margin: 0 }}>
+                        {driver.name} {isAssigningThis && <span style={{ fontSize: '11px', color: 'var(--primary)', fontWeight: 700 }}>(Assigning...)</span>}
+                      </p>
                       {(driver.vehicleNo || driver.vehicleDetails) && (
                         <span style={{
                           fontSize: '11px',
@@ -3473,7 +3531,8 @@ const Orders = () => {
                     </div>
                   </div>
                 </button>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
