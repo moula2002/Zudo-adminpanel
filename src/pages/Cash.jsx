@@ -471,7 +471,7 @@ const Cash = () => {
   }, [transactions, filterType, statusFilter, paymentMethodFilter, dateFrom, dateTo, locationFilter, searchTerm, sortBy]);
 
   const collectorSummaries = (reconciliation.collectorSummaries || []).filter(cs => cs.role !== 'Driver' || cs.assignedTasks > 0);
-  const eligibleOrders = (reconciliation.eligibleOrders || []).filter(order => !order.onlineVerificationPending);
+  const eligibleOrders = (reconciliation.eligibleOrders || []).filter(order => order.orderStatus === 'Delivered' && !order.onlineVerificationPending);
   const pendingTasks = useMemo(
     () => (reconciliation.tasks || []).filter(task => getTaskStatus(task) === 'Pending'),
     [reconciliation.tasks]

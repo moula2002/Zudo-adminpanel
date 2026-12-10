@@ -2693,9 +2693,6 @@ const Orders = () => {
                               <span style={{ fontWeight: 800, fontSize: '14px', color: 'var(--primary)' }}>
                                 ₹{order.totalAmount.toLocaleString()}
                               </span>
-                              <span style={{ fontSize: '10px', color: 'var(--text-dim)', fontWeight: 600 }}>
-                                {order.paymentMethod || 'COD'}
-                              </span>
                             </div>
 
                             {!isDriver && ['Pending', 'Packed'].includes(order.orderStatus) ? (
@@ -2747,9 +2744,6 @@ const Orders = () => {
                                   display: 'inline-block'
                                 }}>
                                   {payLabel}
-                                </span>
-                                <span style={{ fontSize: '10.5px', color: 'var(--text-dim)', fontWeight: 600 }}>
-                                  {order.paymentMethod || 'COD'}
                                 </span>
                               </div>
                             );
