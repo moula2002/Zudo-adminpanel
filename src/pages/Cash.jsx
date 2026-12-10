@@ -75,6 +75,7 @@ const Cash = () => {
   const [editId, setEditId] = useState(null);
   const [deleteModalData, setDeleteModalData] = useState({ show: false, id: null });
   const [viewingTransaction, setViewingTransaction] = useState(null);
+  const [showCollectorSummaryModal, setShowCollectorSummaryModal] = useState(false);
   const [copiedTxId, setCopiedTxId] = useState(null);
 
   // Search, Filter & View States
@@ -651,34 +652,42 @@ const Cash = () => {
           </div>
         </div>
 
-        <div className="glass-card" style={{ padding: '20px', borderRadius: '20px', display: 'flex', alignItems: 'center', gap: '16px', borderTop: '3px solid #10b981' }}>
-          <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: 'rgba(16, 185, 129, 0.12)', color: '#10b981', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-            <CheckCircle2 size={24} />
+        <div
+          className="glass-card"
+          role="button"
+          tabIndex={0}
+          onClick={() => setShowCollectorSummaryModal(true)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setShowCollectorSummaryModal(true);
+            }
+          }}
+          style={{
+            padding: '20px',
+            borderRadius: '20px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            borderTop: '3px solid #8b5cf6',
+            cursor: 'pointer',
+            transition: 'transform 0.15s ease, box-shadow 0.15s ease'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+            <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: 'rgba(139, 92, 246, 0.12)', color: '#8b5cf6', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <User size={24} />
+            </div>
+            <div>
+              <p style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', margin: 0 }}>Cash Collector Summary</p>
+              <h2 style={{ fontSize: '21px', fontWeight: 800, margin: '2px 0 2px', color: 'var(--text-main)' }}>
+                {collectorSummaries.length} {collectorSummaries.length === 1 ? 'Collector' : 'Collectors'}
+              </h2>
+              <p style={{ fontSize: '11px', color: '#8b5cf6', fontWeight: 600, margin: 0 }}>Click to view summary</p>
+            </div>
           </div>
-          <div>
-            <p style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', margin: 0 }}>Collector Collected</p>
-            <h2 style={{ fontSize: '21px', fontWeight: 800, margin: '2px 0 2px', color: '#10b981' }}>
-              ₹{Number(reconciliation.summary.totalCashCollected || 0).toLocaleString('en-IN')}
-            </h2>
-            <p style={{ fontSize: '11px', color: 'var(--text-dim)', margin: 0 }}>
-              {reconciliation.summary.completedCount || 0} completed order tasks
-            </p>
-          </div>
-        </div>
-
-        <div className="glass-card" style={{ padding: '20px', borderRadius: '20px', display: 'flex', alignItems: 'center', gap: '16px', borderTop: '3px solid #f59e0b' }}>
-          <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: 'rgba(245, 158, 11, 0.12)', color: '#f59e0b', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-            <Clock size={24} />
-          </div>
-          <div>
-            <p style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', margin: 0 }}>Pending Order Cash</p>
-            <h2 style={{ fontSize: '21px', fontWeight: 800, margin: '2px 0 2px', color: '#f59e0b' }}>
-              ₹{Number(reconciliation.summary.totalPendingCash || 0).toLocaleString('en-IN')}
-            </h2>
-            <p style={{ fontSize: '11px', color: 'var(--text-dim)', margin: 0 }}>
-              {reconciliation.summary.collectionProgress || 0}% collected overall
-            </p>
-          </div>
+          <ChevronRight size={18} color="#8b5cf6" style={{ flexShrink: 0 }} />
         </div>
       </div>
 
@@ -725,71 +734,6 @@ const Cash = () => {
 
         <div style={{ width: '100%', height: '8px', borderRadius: '999px', background: 'rgba(148, 163, 184, 0.16)', overflow: 'hidden', marginBottom: '20px' }}>
           <div style={{ width: `${reconciliation.summary.collectionProgress || 0}%`, height: '100%', background: 'linear-gradient(90deg, #6366f1, #22c55e)', transition: 'width 0.4s ease' }} />
-        </div>
-
-        {/* Cash Collector Summary */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', margin: '0 0 10px' }}>
-          <h4 style={{ fontSize: '13px', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>Cash Collector Summary</h4>
-          <span style={{ fontSize: '11px', color: 'var(--text-dim)' }}>
-            Tip: Click a collector row to filter their orders below
-          </span>
-        </div>
-        <div style={{ overflowX: 'auto', marginBottom: '20px' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '12.5px' }}>
-            <thead>
-              <tr style={{ background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid var(--glass-border)' }}>
-                <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Assigned To</th>
-                <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Tasks</th>
-                <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Expected</th>
-                <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Collected</th>
-                <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Pending</th>
-                <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Done / Pending / Failed</th>
-                <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {collectorSummaries.filter(cs => selectedDriverFilter === 'All' || cs.collectorId === selectedDriverFilter).length === 0 ? (
-                <tr><td colSpan={7} style={{ padding: '18px', textAlign: 'center', color: 'var(--text-dim)' }}>No assigned cash collection tasks yet.</td></tr>
-              ) : collectorSummaries.filter(cs => selectedDriverFilter === 'All' || cs.collectorId === selectedDriverFilter).map(cs => {
-                const isSelectedCollector = selectedDriverFilter === cs.collectorId;
-                return (
-                <tr
-                  key={cs.collectorId}
-                  onClick={() => setSelectedDriverFilter(prev => prev === cs.collectorId ? 'All' : cs.collectorId)}
-                  style={{
-                    borderBottom: '1px solid rgba(255,255,255,0.04)',
-                    cursor: 'pointer',
-                    background: isSelectedCollector ? 'rgba(99, 102, 241, 0.08)' : 'transparent',
-                    transition: 'background 0.15s ease'
-                  }}
-                >
-                  <td style={{ padding: '10px 12px' }}>
-                    <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>{cs.name}</div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-dim)' }}>{cs.role} • {cs.type} {cs.phone ? `• ${cs.phone}` : ''}</div>
-                  </td>
-                  <td style={{ padding: '10px 12px', fontWeight: 700 }}>{cs.assignedTasks}</td>
-                  <td style={{ padding: '10px 12px', fontWeight: 700 }}>₹{Number(cs.totalExpected || 0).toLocaleString('en-IN')}</td>
-                  <td style={{ padding: '10px 12px', fontWeight: 700, color: '#22c55e' }}>₹{Number(cs.totalCollected || 0).toLocaleString('en-IN')}</td>
-                  <td style={{ padding: '10px 12px', fontWeight: 700, color: '#f59e0b' }}>₹{Number(cs.totalPending || 0).toLocaleString('en-IN')}</td>
-                  <td style={{ padding: '10px 12px', fontSize: '11.5px' }}>
-                    <span style={{ color: '#22c55e', fontWeight: 700 }}>{cs.completedCount}</span> /{' '}
-                    <span style={{ color: '#f59e0b', fontWeight: 700 }}>{pendingTasks.filter(task => String(task.assignedCollectorId) === cs.collectorId).length}</span> /{' '}
-                    <span style={{ color: '#ef4444', fontWeight: 700 }}>{cs.failedCancelledCount}</span>
-                  </td>
-                  <td style={{ padding: '10px 12px' }}>
-                    <span style={{
-                      padding: '3px 9px', borderRadius: '8px', fontSize: '11px', fontWeight: 700,
-                      background: cs.overallStatus === 'Completed' ? 'rgba(34,197,94,0.14)' : 'rgba(245,158,11,0.14)',
-                      color: cs.overallStatus === 'Completed' ? '#22c55e' : '#f59e0b'
-                    }}>
-                      {cs.overallStatus === 'Partial' ? 'Pending' : cs.overallStatus}
-                    </span>
-                  </td>
-                </tr>
-                );
-              })}
-            </tbody>
-          </table>
         </div>
 
         {/* Order-wise Collection History */}
@@ -995,409 +939,6 @@ const Cash = () => {
           </div>
         </div>
       )}
-
-      {/* Transactions & Cash Collection Logs Section */}
-      <div className="glass-card" style={{ borderRadius: '24px', overflow: 'hidden' }}>
-        <div style={{
-          padding: isMobile ? '16px' : '18px 24px',
-          borderBottom: '1px solid var(--glass-border)',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '12px'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <div style={{ width: '38px', height: '38px', borderRadius: '12px', background: 'rgba(34, 197, 94, 0.12)', color: '#22c55e', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <CreditCard size={18} />
-            </div>
-            <div>
-              <h3 style={{ fontSize: '18px', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>Cash Collection History</h3>
-              <p style={{ fontSize: '12px', color: 'var(--text-dim)', margin: '2px 0 0' }}>
-                Showing {filteredTransactions.length} transaction {filteredTransactions.length === 1 ? 'entry' : 'entries'}
-              </p>
-            </div>
-          </div>
-
-          {/* View Mode Switcher */}
-          <div style={{
-            display: 'flex',
-            gap: '4px',
-            background: 'var(--glass-bg)',
-            padding: '4px',
-            borderRadius: '12px',
-            border: '1px solid var(--glass-border)'
-          }}>
-            <button
-              type="button"
-              onClick={() => setViewMode('table')}
-              style={{
-                padding: '6px 12px',
-                borderRadius: '8px',
-                fontSize: '12px',
-                fontWeight: 700,
-                border: 'none',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                background: viewMode === 'table' ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : 'transparent',
-                color: viewMode === 'table' ? '#ffffff' : 'var(--text-dim)'
-              }}
-            >
-              <Table size={14} /> Table
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('cards')}
-              style={{
-                padding: '6px 12px',
-                borderRadius: '8px',
-                fontSize: '12px',
-                fontWeight: 700,
-                border: 'none',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                background: viewMode === 'cards' ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : 'transparent',
-                color: viewMode === 'cards' ? '#ffffff' : 'var(--text-dim)'
-              }}
-            >
-              <LayoutGrid size={14} /> Cards
-            </button>
-          </div>
-        </div>
-
-        {/* Dedicated Filter Toolbar */}
-        <div style={{
-          padding: isMobile ? '12px 16px' : '12px 24px',
-          borderBottom: '1px solid var(--glass-border)',
-          background: 'rgba(255,255,255,0.015)',
-          display: 'flex',
-          gap: '10px',
-          alignItems: 'center',
-          flexWrap: 'wrap'
-        }}>
-          {/* Search Input */}
-          <div style={{ position: 'relative', flex: isMobile ? '1 1 100%' : '1 1 210px', maxWidth: isMobile ? '100%' : '250px' }}>
-            <Search size={15} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-dim)' }} />
-            <input
-              type="text"
-              placeholder="Search name, phone, OTP, ID..."
-              value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
-              style={{
-                width: '100%',
-                background: 'var(--input-bg)',
-                border: '1px solid var(--glass-border)',
-                borderRadius: '12px',
-                padding: '8px 28px 8px 36px',
-                color: 'var(--text-main)',
-                fontSize: '12.5px',
-                outline: 'none',
-                boxSizing: 'border-box'
-              }}
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => setSearchTerm('')}
-                style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}
-              >
-                <X size={13} />
-              </button>
-            )}
-          </div>
-
-          {/* Type Filter */}
-          <select
-            value={filterType}
-            onChange={e => setFilterType(e.target.value)}
-            className="input-field"
-            style={{ padding: '8px 12px', minHeight: 'auto', fontSize: '12.5px', width: isMobile ? '100%' : 'auto' }}
-          >
-            <option value="All">All Flow Types</option>
-            <option value="B2B">B2B Sellers / Clients</option>
-            <option value="B2C">B2C Customers</option>
-          </select>
-
-          {/* Status Filter */}
-          <select
-            value={statusFilter}
-            onChange={e => setStatusFilter(e.target.value)}
-            className="input-field"
-            style={{ padding: '8px 12px', minHeight: 'auto', fontSize: '12.5px', width: isMobile ? '100%' : 'auto' }}
-          >
-            <option value="All">All Statuses</option>
-            <option value="Settled">Settled / Verified</option>
-            <option value="Pending">Pending</option>
-          </select>
-
-          {(searchTerm || filterType !== 'All' || statusFilter !== 'All') && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchTerm('');
-                setFilterType('All');
-                setStatusFilter('All');
-              }}
-              style={{
-                padding: '8px 12px', borderRadius: '10px', fontSize: '12px', fontWeight: 700,
-                border: '1px solid var(--glass-border)', background: 'transparent',
-                color: 'var(--text-dim)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px'
-              }}
-            >
-              <X size={13} /> Clear Filters
-            </button>
-          )}
-        </div>
-
-        {filteredTransactions.length === 0 ? (
-          <div style={{ padding: '70px 40px', textAlign: 'center' }}>
-            <div style={{ width: '70px', height: '70px', borderRadius: '20px', background: 'var(--card-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
-              <CreditCard size={36} style={{ opacity: 0.25 }} />
-            </div>
-            <h4 style={{ fontSize: '17px', fontWeight: 700, color: 'var(--text-main)', margin: '0 0 6px' }}>
-              {searchTerm || filterType !== 'All' || statusFilter !== 'All' || paymentMethodFilter !== 'All' || dateFrom || dateTo || locationFilter !== 'All' ? 'No matching logs found' : 'No Transactions Yet'}
-            </h4>
-            <p style={{ color: 'var(--text-dim)', fontSize: '13px', maxWidth: '340px', margin: '0 auto' }}>
-              {searchTerm || filterType !== 'All' || statusFilter !== 'All' || paymentMethodFilter !== 'All' || dateFrom || dateTo || locationFilter !== 'All' ? 'Try adjusting your search query or filter options.' : 'Assigned Cash Collector collections and manual cash receipts will automatically appear in this audit log.'}
-            </p>
-          </div>
-        ) : viewMode === 'table' ? (
-          <div style={{ overflowX: 'auto' }} className="custom-scrollbar">
-            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '950px' }}>
-              <thead>
-                <tr style={{ background: 'var(--card-bg)', borderBottom: '1px solid var(--glass-border)' }}>
-                  <th style={{ padding: '14px 20px', textAlign: 'left', fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>Client / Payee</th>
-                  <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>Flow Type</th>
-                  <th style={{ padding: '14px 20px', textAlign: 'right', fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>Amount Collected (₹)</th>
-                  <th style={{ padding: '14px 18px', textAlign: 'left', fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>Date & Time</th>
-                  <th style={{ padding: '14px 18px', textAlign: 'left', fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>Verification</th>
-                  <th style={{ padding: '14px 16px', textAlign: 'center', fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>Status</th>
-                  <th style={{ padding: '14px 20px', textAlign: 'right', fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase' }}>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredTransactions.map((t) => {
-                  const txId = t._id || t.id;
-                  const isB2B = t.type === 'B2B';
-                  const dt = formatDateTime(t.date || t.createdAt);
-                  const statusBadge = getStatusBadge(t.status);
-
-                  return (
-                    <tr key={txId} style={{ borderBottom: '1px solid var(--glass-border)' }} className="table-row-hover hover-row">
-                      <td style={{ padding: '16px 20px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                          <div style={{
-                            width: '38px', height: '38px', borderRadius: '12px',
-                            background: isB2B ? 'rgba(99, 102, 241, 0.12)' : 'rgba(236, 72, 153, 0.12)',
-                            color: isB2B ? '#6366f1' : '#ec4899',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800,
-                            flexShrink: 0
-                          }}>
-                            {t.name ? t.name[0] : 'C'}
-                          </div>
-                          <div>
-                            <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                              <span>{t.name}</span>
-                            </div>
-                            <div style={{ fontSize: '12px', color: 'var(--text-dim)' }}>
-                              {t.phone || 'No phone'}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td style={{ padding: '16px 16px' }}>
-                        <span style={{
-                          padding: '3px 10px', borderRadius: '12px', fontSize: '10.5px', fontWeight: 800,
-                          background: isB2B ? 'rgba(99, 102, 241, 0.12)' : 'rgba(236, 72, 153, 0.12)',
-                          color: isB2B ? '#6366f1' : '#ec4899'
-                        }}>
-                          {t.type}
-                        </span>
-                      </td>
-
-                      {/* Explicit AMOUNT Column */}
-                      <td style={{ padding: '16px 20px', textAlign: 'right' }}>
-                        <div style={{ fontSize: '15.5px', fontWeight: 800, color: '#10b981', fontFamily: 'monospace' }}>
-                          ₹{Number(t.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </div>
-                        <div style={{ fontSize: '11px', color: 'var(--text-dim)' }}>
-                          {t.paymentMethod || 'Cash'}
-                        </div>
-                      </td>
-
-                      <td style={{ padding: '16px 18px' }}>
-                        <div style={{ fontSize: '12.5px', color: 'var(--text-dim)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <Clock size={13} />
-                          {dt.date}
-                        </div>
-                        <div style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '2px', opacity: 0.8 }}>
-                          {dt.time}
-                        </div>
-                      </td>
-
-                      <td style={{ padding: '16px 18px' }}>
-                        <div style={{ fontSize: '12px', color: '#10b981', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                          <ShieldCheck size={14} />
-                          {isB2B ? 'Password Verified' : (t.otp ? `OTP: ${t.otp}` : (t.verification || 'Verified'))}
-                        </div>
-                      </td>
-
-                      <td style={{ padding: '16px 16px', textAlign: 'center' }}>
-                        <span style={{
-                          padding: '4px 10px', borderRadius: '8px', fontSize: '11px', fontWeight: 800,
-                          background: statusBadge.bg, color: statusBadge.color, textTransform: 'uppercase'
-                        }}>
-                          {statusBadge.label}
-                        </span>
-                      </td>
-
-                      <td style={{ padding: '16px 20px', textAlign: 'right' }}>
-                        <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
-                          <button
-                            onClick={() => setViewingTransaction(t)}
-                            style={{ background: 'rgba(99, 102, 241, 0.1)', color: 'var(--primary)', border: 'none', padding: '7px', borderRadius: '8px', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-                            title="View Transaction Details"
-                          >
-                            <Eye size={15} />
-                          </button>
-                          <button
-                            onClick={() => handleEditClick(t)}
-                            style={{ background: 'rgba(99, 102, 241, 0.1)', color: '#6366f1', border: 'none', padding: '7px', borderRadius: '8px', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-                            title="Edit Transaction"
-                          >
-                            <Edit3 size={15} />
-                          </button>
-                          <button
-                            onClick={() => setDeleteModalData({ show: true, id: txId })}
-                            style={{ background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', border: 'none', padding: '7px', borderRadius: '8px', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-                            title="Delete Transaction"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          /* Cards View */
-          <div style={{ padding: isMobile ? '12px' : '20px' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '14px' }}>
-              {filteredTransactions.map((t) => {
-                const txId = t._id || t.id;
-                const isB2B = t.type === 'B2B';
-                const dt = formatDateTime(t.date || t.createdAt);
-                const statusBadge = getStatusBadge(t.status);
-
-                return (
-                  <div
-                    key={txId}
-                    style={{
-                      padding: '16px',
-                      borderRadius: '16px',
-                      background: 'var(--glass-bg)',
-                      border: '1px solid var(--glass-border)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '12px'
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <div style={{
-                          width: '36px', height: '36px', borderRadius: '10px',
-                          background: isB2B ? 'rgba(99, 102, 241, 0.15)' : 'rgba(236, 72, 153, 0.15)',
-                          color: isB2B ? '#6366f1' : '#ec4899',
-                          display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800
-                        }}>
-                          {t.name ? t.name[0] : 'C'}
-                        </div>
-                        <div>
-                          <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <span>{t.name}</span>
-                          </div>
-                          <div style={{ fontSize: '11.5px', color: 'var(--text-dim)' }}>
-                            {t.phone || 'No phone'}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px' }}>
-                        <span style={{
-                          padding: '3px 8px', borderRadius: '10px', fontSize: '10px', fontWeight: 800,
-                          background: isB2B ? 'rgba(99, 102, 241, 0.15)' : 'rgba(236, 72, 153, 0.15)',
-                          color: isB2B ? '#6366f1' : '#ec4899'
-                        }}>
-                          {t.type}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--card-bg)', padding: '10px 14px', borderRadius: '12px', border: '1px solid var(--glass-border)' }}>
-                      <div>
-                        <span style={{ fontSize: '10px', color: 'var(--text-dim)', textTransform: 'uppercase', display: 'block', fontWeight: 700 }}>Amount Collected</span>
-                        <span style={{ fontSize: '17px', fontWeight: 800, color: '#10b981', fontFamily: 'monospace' }}>
-                          ₹{Number(t.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </span>
-                      </div>
-                      <div style={{ textAlign: 'right' }}>
-                        <span style={{ fontSize: '10px', color: 'var(--text-dim)', textTransform: 'uppercase', display: 'block', fontWeight: 700 }}>Method</span>
-                        <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-main)' }}>
-                          {t.paymentMethod || 'Cash'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11.5px', color: 'var(--text-dim)' }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <Clock size={12} /> {dt.date} {dt.time}
-                      </span>
-                      <span style={{
-                        padding: '2px 7px', borderRadius: '6px', fontSize: '10px', fontWeight: 800,
-                        background: statusBadge.bg, color: statusBadge.color
-                      }}>
-                        {statusBadge.label}
-                      </span>
-                    </div>
-
-                    <div style={{ display: 'flex', gap: '8px', borderTop: '1px solid var(--glass-border)', paddingTop: '10px' }}>
-                      <button
-                        onClick={() => setViewingTransaction(t)}
-                        className="btn-primary"
-                        style={{ flex: 1, padding: '7px', fontSize: '12px', background: 'rgba(99, 102, 241, 0.12)', color: 'var(--primary)', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
-                      >
-                        <Eye size={14} /> Details
-                      </button>
-                      <button
-                        onClick={() => handleEditClick(t)}
-                        className="btn-secondary"
-                        style={{ padding: '7px 12px', fontSize: '12px' }}
-                      >
-                        <Edit3 size={14} />
-                      </button>
-                      <button
-                        onClick={() => setDeleteModalData({ show: true, id: txId })}
-                        className="btn-secondary"
-                        style={{ padding: '7px 12px', fontSize: '12px', color: '#ef4444' }}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
 
       {/* Transaction Details Modal */}
       {viewingTransaction && (() => {
@@ -1818,6 +1359,155 @@ const Cash = () => {
               >
                 Delete
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Cash Collector Summary Modal */}
+      {showCollectorSummaryModal && (
+        <div
+          onClick={() => setShowCollectorSummaryModal(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0, 0, 0, 0.72)',
+            backdropFilter: 'blur(8px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1200,
+            padding: '16px'
+          }}
+        >
+          <div
+            className="glass-card"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '880px',
+              maxHeight: '85vh',
+              overflowY: 'auto',
+              borderRadius: '24px',
+              padding: isMobile ? '18px' : '24px',
+              border: '1px solid rgba(139, 92, 246, 0.3)'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: 'rgba(139, 92, 246, 0.14)', color: '#8b5cf6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <User size={20} />
+                </div>
+                <div>
+                  <h3 style={{ fontSize: '18px', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>Cash Collector Summary</h3>
+                  <p style={{ fontSize: '12px', color: 'var(--text-dim)', margin: '2px 0 0' }}>
+                    Collector-wise expected, collected, and pending cash breakdown
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCollectorSummaryModal(false)}
+                style={{
+                  width: '34px',
+                  height: '34px',
+                  borderRadius: '10px',
+                  border: '1px solid var(--glass-border)',
+                  background: 'transparent',
+                  color: 'var(--text-dim)',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px', marginBottom: '18px' }}>
+              <div style={{ padding: '12px 14px', borderRadius: '12px', background: 'var(--glass-bg)', border: '1px solid var(--glass-border)' }}>
+                <div style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Expected Cash</div>
+                <div style={{ fontSize: '17px', fontWeight: 800, color: 'var(--text-main)', marginTop: '3px' }}>
+                  ₹{Number(reconciliation.summary.totalExpectedCash || 0).toLocaleString('en-IN')}
+                </div>
+              </div>
+              <div style={{ padding: '12px 14px', borderRadius: '12px', background: 'rgba(34, 197, 94, 0.08)', border: '1px solid rgba(34, 197, 94, 0.25)' }}>
+                <div style={{ fontSize: '10.5px', fontWeight: 700, color: '#22c55e', textTransform: 'uppercase' }}>Collected Cash</div>
+                <div style={{ fontSize: '17px', fontWeight: 800, color: '#22c55e', marginTop: '3px' }}>
+                  ₹{Number(reconciliation.summary.totalCashCollected || 0).toLocaleString('en-IN')}
+                </div>
+              </div>
+              <div style={{ padding: '12px 14px', borderRadius: '12px', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.25)' }}>
+                <div style={{ fontSize: '10.5px', fontWeight: 700, color: '#f59e0b', textTransform: 'uppercase' }}>Pending Cash</div>
+                <div style={{ fontSize: '17px', fontWeight: 800, color: '#f59e0b', marginTop: '3px' }}>
+                  ₹{Number(reconciliation.summary.totalPendingCash || 0).toLocaleString('en-IN')}
+                </div>
+              </div>
+              <div style={{ padding: '12px 14px', borderRadius: '12px', background: 'rgba(99, 102, 241, 0.08)', border: '1px solid rgba(99, 102, 241, 0.25)' }}>
+                <div style={{ fontSize: '10.5px', fontWeight: 700, color: '#6366f1', textTransform: 'uppercase' }}>Progress</div>
+                <div style={{ fontSize: '17px', fontWeight: 800, color: '#6366f1', marginTop: '3px' }}>
+                  {reconciliation.summary.collectionProgress || 0}%
+                </div>
+              </div>
+            </div>
+
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '12.5px' }}>
+                <thead>
+                  <tr style={{ background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid var(--glass-border)' }}>
+                    <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Assigned To</th>
+                    <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Tasks</th>
+                    <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Expected</th>
+                    <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Collected</th>
+                    <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Pending</th>
+                    <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Done / Pending / Failed</th>
+                    <th style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: '11px', textTransform: 'uppercase' }}>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {collectorSummaries.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} style={{ padding: '20px', textAlign: 'center', color: 'var(--text-dim)' }}>
+                        No assigned cash collection tasks yet.
+                      </td>
+                    </tr>
+                  ) : collectorSummaries.map(cs => (
+                    <tr
+                      key={cs.collectorId}
+                      onClick={() => {
+                        setSelectedDriverFilter(cs.collectorId);
+                        setShowCollectorSummaryModal(false);
+                      }}
+                      style={{ borderBottom: '1px solid rgba(255,255,255,0.04)', cursor: 'pointer' }}
+                    >
+                      <td style={{ padding: '10px 12px' }}>
+                        <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>{cs.name}</div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-dim)' }}>
+                          {cs.role} • {cs.type} {cs.phone ? `• ${cs.phone}` : ''}
+                        </div>
+                      </td>
+                      <td style={{ padding: '10px 12px', fontWeight: 700 }}>{cs.assignedTasks}</td>
+                      <td style={{ padding: '10px 12px', fontWeight: 700 }}>₹{Number(cs.totalExpected || 0).toLocaleString('en-IN')}</td>
+                      <td style={{ padding: '10px 12px', fontWeight: 700, color: '#22c55e' }}>₹{Number(cs.totalCollected || 0).toLocaleString('en-IN')}</td>
+                      <td style={{ padding: '10px 12px', fontWeight: 700, color: '#f59e0b' }}>₹{Number(cs.totalPending || 0).toLocaleString('en-IN')}</td>
+                      <td style={{ padding: '10px 12px', fontSize: '11.5px' }}>
+                        <span style={{ color: '#22c55e', fontWeight: 700 }}>{cs.completedCount}</span> /{' '}
+                        <span style={{ color: '#f59e0b', fontWeight: 700 }}>{pendingTasks.filter(task => String(task.assignedCollectorId) === cs.collectorId).length}</span> /{' '}
+                        <span style={{ color: '#ef4444', fontWeight: 700 }}>{cs.failedCancelledCount}</span>
+                      </td>
+                      <td style={{ padding: '10px 12px' }}>
+                        <span style={{
+                          padding: '3px 9px', borderRadius: '8px', fontSize: '11px', fontWeight: 700,
+                          background: cs.overallStatus === 'Completed' ? 'rgba(34,197,94,0.14)' : 'rgba(245,158,11,0.14)',
+                          color: cs.overallStatus === 'Completed' ? '#22c55e' : '#f59e0b'
+                        }}>
+                          {cs.overallStatus === 'Partial' ? 'Pending' : cs.overallStatus}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>

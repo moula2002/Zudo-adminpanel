@@ -13,6 +13,11 @@ import * as XLSX from 'xlsx';
 import { useSocket } from '../context/SocketContext';
 import { getOrderStatusStyle, StatusPill } from '../utils/statusColors';
 
+const getOrderSnbId = (order) =>
+  order?.orderRef ||
+  order?.invoiceNumber ||
+  (order?.orderNumber ? `SNB-${order.orderNumber}` : (order?._id ? `#${String(order._id).slice(-6).toUpperCase()}` : '-'));
+
 const Orders = () => {
   const [orders, setOrders] = useState([]);
   const [drivers, setDrivers] = useState([]);
@@ -2363,6 +2368,7 @@ const Orders = () => {
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--glass-border)', background: 'var(--card-bg)' }}>
                     <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Order Ref</th>
+                    <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>SNB ID</th>
                     <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Company & Destination</th>
                     <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Drivers</th>
                     <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Cash Collector</th>
@@ -2417,6 +2423,26 @@ const Orders = () => {
                               </span>
                             )}
                           </div>
+                        </td>
+
+                        {/* SNB ID */}
+                        <td style={{ padding: '16px 20px', verticalAlign: 'top' }}>
+                          <span
+                            title={`Order ID: ${order._id}`}
+                            style={{
+                              fontWeight: 800,
+                              fontSize: '12.5px',
+                              color: 'var(--primary)',
+                              fontFamily: 'monospace',
+                              background: 'rgba(99, 102, 241, 0.08)',
+                              padding: '4px 10px',
+                              borderRadius: '8px',
+                              display: 'inline-block',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            {getOrderSnbId(order)}
+                          </span>
                         </td>
 
                         {/* Customer & Destination */}
@@ -2904,6 +2930,13 @@ const Orders = () => {
                   <div>
                     <span style={{ fontSize: '10px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase', display: 'block' }}>Order Ref</span>
                     <span title={`Order ID: ${order._id}`} style={{ fontWeight: 700, fontSize: '14px' }}>#{index + 1}</span>
+                  </div>
+                  <div style={{ width: '1px', height: '20px', background: 'var(--glass-border)' }}></div>
+                  <div>
+                    <span style={{ fontSize: '10px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase', display: 'block' }}>SNB ID</span>
+                    <span style={{ fontWeight: 800, fontSize: '13px', color: 'var(--primary)', fontFamily: 'monospace' }}>
+                      {getOrderSnbId(order)}
+                    </span>
                   </div>
                   <div style={{ width: '1px', height: '20px', background: 'var(--glass-border)' }}></div>
                   <div>
