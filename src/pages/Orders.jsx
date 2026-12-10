@@ -142,6 +142,7 @@ const Orders = () => {
   const [assigningCashCollectorId, setAssigningCashCollectorId] = useState(null);
   const [assigningDriverId, setAssigningDriverId] = useState(null);
   const [dateFilter, setDateFilter] = useState('');
+  const [paymentFilter, setPaymentFilter] = useState('All');
   const [viewingOrder, setViewingOrder] = useState(null);
   const [viewingOrderLoading, setViewingOrderLoading] = useState(false);
   const [viewingOrderError, setViewingOrderError] = useState(null);
@@ -1927,7 +1928,19 @@ const Orders = () => {
       dateMatch = orderDate === dateFilter;
     }
 
-    return statusMatch && typeMatch && dateMatch;
+    let paymentMatch = true;
+    if (paymentFilter !== 'All') {
+      const method = String(order.paymentMethod || 'COD').toLowerCase();
+      const payStatus = String(order.paymentStatus || 'Pending').toLowerCase();
+      const isCod = method === 'cod' || method.includes('cash');
+      const isPaid = payStatus === 'completed' || payStatus === 'paid';
+      if (paymentFilter === 'COD') paymentMatch = isCod;
+      else if (paymentFilter === 'Online') paymentMatch = !isCod;
+      else if (paymentFilter === 'Paid') paymentMatch = isPaid;
+      else if (paymentFilter === 'Pending') paymentMatch = !isPaid;
+    }
+
+    return statusMatch && typeMatch && dateMatch && paymentMatch;
   });
 
   if (loading) return (
@@ -2233,6 +2246,45 @@ const Orders = () => {
                     display: 'flex', alignItems: 'center', justifyContent: 'center'
                   }}
                   title="Clear Date"
+                >
+                  <XCircle size={16} />
+                </button>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: isMobile ? '1 1 auto' : 'none' }}>
+              <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Payment:</span>
+              <select
+                value={paymentFilter}
+                onChange={(e) => setPaymentFilter(e.target.value)}
+                aria-label="Filter orders by payment"
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: '10px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  background: 'var(--glass-bg)',
+                  color: 'var(--text-main)',
+                  border: '1px solid var(--glass-border)',
+                  outline: 'none',
+                  flex: isMobile ? 1 : 'none'
+                }}
+              >
+                <option value="All" style={{ background: 'var(--card-bg)', color: 'var(--text-main)' }}>All Payments</option>
+                <option value="COD" style={{ background: 'var(--card-bg)', color: 'var(--text-main)' }}>COD</option>
+                <option value="Online" style={{ background: 'var(--card-bg)', color: 'var(--text-main)' }}>Online</option>
+                <option value="Paid" style={{ background: 'var(--card-bg)', color: 'var(--text-main)' }}>Paid / Completed</option>
+                <option value="Pending" style={{ background: 'var(--card-bg)', color: 'var(--text-main)' }}>Payment Pending</option>
+              </select>
+              {paymentFilter !== 'All' && (
+                <button
+                  onClick={() => setPaymentFilter('All')}
+                  style={{
+                    background: 'transparent', border: 'none', color: 'var(--text-dim)', cursor: 'pointer',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center'
+                  }}
+                  title="Clear Payment Filter"
                 >
                   <XCircle size={16} />
                 </button>
