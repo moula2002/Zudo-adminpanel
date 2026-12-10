@@ -47,6 +47,7 @@ const Sellers = () => {
   const [fetchLoading, setFetchLoading] = useState(true);
   const [status, setStatus] = useState({ type: '', message: '' });
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
   const { refreshFlag } = useSocket();
 
   const [createData, setCreateData] = useState({ name: '', email: '', password: '', creditDays: 0, status: 'pending', businessName: '', b2b: false, b2c: false, isProductVisible: true });
@@ -427,11 +428,17 @@ const Sellers = () => {
     }
   }, [sellers]);
 
-  const filteredSellers = sellers.filter(s => 
-    s.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    (s.businessName && s.businessName.toLowerCase().includes(searchQuery.toLowerCase())) ||
-    s.email.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredSellers = sellers.filter(s => {
+    const q = searchQuery.toLowerCase();
+    const matchesSearch =
+      (s.name || '').toLowerCase().includes(q) ||
+      (s.businessName && s.businessName.toLowerCase().includes(q)) ||
+      (s.email || '').toLowerCase().includes(q) ||
+      (s.phone && String(s.phone).toLowerCase().includes(q));
+    const sellerStatus = (s.status || 'pending').toLowerCase();
+    const matchesStatus = statusFilter === 'all' || sellerStatus === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
 
   const exportSellers = () => {
     const exportData = filteredSellers.map(seller => ({
@@ -1895,10 +1902,40 @@ const Sellers = () => {
                 onChange={e => setSearchQuery(e.target.value)}
               />
             </div>
-            <button className="glass-card" style={{ padding: '0 20px', borderRadius: '16px', color: 'var(--text-dim)', display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-              <Filter size={18} />
-              <span style={{ fontWeight: 600, fontSize: '14px' }}>Filter</span>
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '0 14px', height: '48px', borderRadius: '16px' }}>
+                <Filter size={16} style={{ color: 'var(--text-dim)', flexShrink: 0 }} />
+                <select
+                  value={statusFilter}
+                  onChange={e => setStatusFilter(e.target.value)}
+                  aria-label="Filter sellers by status"
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'var(--text-main)',
+                    fontWeight: 600,
+                    fontSize: '14px',
+                    outline: 'none',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <option value="all" style={{ background: 'var(--card-bg)', color: 'var(--text-main)' }}>All Statuses</option>
+                  <option value="approved" style={{ background: 'var(--card-bg)', color: 'var(--text-main)' }}>Approved</option>
+                  <option value="pending" style={{ background: 'var(--card-bg)', color: 'var(--text-main)' }}>Pending</option>
+                  <option value="rejected" style={{ background: 'var(--card-bg)', color: 'var(--text-main)' }}>Rejected</option>
+                </select>
+              </div>
+              {(statusFilter !== 'all' || searchQuery) && (
+                <button
+                  type="button"
+                  onClick={() => { setStatusFilter('all'); setSearchQuery(''); }}
+                  className="glass-card"
+                  style={{ padding: '0 14px', height: '48px', borderRadius: '16px', color: 'var(--text-dim)', fontWeight: 600, fontSize: '13px', cursor: 'pointer', border: '1px solid var(--glass-border)' }}
+                >
+                  Reset
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Main Table Section */}
