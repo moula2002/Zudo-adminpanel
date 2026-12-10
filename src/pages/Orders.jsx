@@ -1912,6 +1912,16 @@ const Orders = () => {
     );
   };
 
+  const getOrderPaymentStatus = (order) => {
+    const method = String(order?.paymentMethod || 'COD').toLowerCase();
+    const payStatus = String(order?.paymentStatus || 'Pending').toLowerCase();
+    const codStatus = String(order?.codCollectionStatus || '').toLowerCase();
+    const isPaid = payStatus === 'completed' || payStatus === 'paid' || codStatus === 'collected' || codStatus === 'verified';
+    if (!isPaid) return 'Pending';
+    const isCash = method === 'cod' || method.includes('cash') || codStatus === 'collected' || codStatus === 'verified';
+    return isCash ? 'Cash' : 'Online';
+  };
+
   const filteredOrders = orders.filter(order => {
     const statusMatch = activeTab === 'All'
       ? true
@@ -1931,13 +1941,12 @@ const Orders = () => {
     let paymentMatch = true;
     if (paymentFilter !== 'All') {
       const method = String(order.paymentMethod || 'COD').toLowerCase();
-      const payStatus = String(order.paymentStatus || 'Pending').toLowerCase();
       const isCod = method === 'cod' || method.includes('cash');
-      const isPaid = payStatus === 'completed' || payStatus === 'paid';
+      const computedStatus = getOrderPaymentStatus(order);
       if (paymentFilter === 'COD') paymentMatch = isCod;
-      else if (paymentFilter === 'Online') paymentMatch = !isCod;
-      else if (paymentFilter === 'Paid') paymentMatch = isPaid;
-      else if (paymentFilter === 'Pending') paymentMatch = !isPaid;
+      else if (paymentFilter === 'Online') paymentMatch = computedStatus === 'Online';
+      else if (paymentFilter === 'Cash') paymentMatch = computedStatus === 'Cash';
+      else if (paymentFilter === 'Pending') paymentMatch = computedStatus === 'Pending';
     }
 
     return statusMatch && typeMatch && dateMatch && paymentMatch;
@@ -2272,10 +2281,10 @@ const Orders = () => {
                 }}
               >
                 <option value="All" style={{ background: 'var(--card-bg)', color: 'var(--text-main)' }}>All Payments</option>
-                <option value="COD" style={{ background: 'var(--card-bg)', color: 'var(--text-main)' }}>COD</option>
+                <option value="Pending" style={{ background: 'var(--card-bg)', color: 'var(--text-main)' }}>Pending</option>
                 <option value="Online" style={{ background: 'var(--card-bg)', color: 'var(--text-main)' }}>Online</option>
-                <option value="Paid" style={{ background: 'var(--card-bg)', color: 'var(--text-main)' }}>Paid / Completed</option>
-                <option value="Pending" style={{ background: 'var(--card-bg)', color: 'var(--text-main)' }}>Payment Pending</option>
+                <option value="Cash" style={{ background: 'var(--card-bg)', color: 'var(--text-main)' }}>Cash</option>
+                <option value="COD" style={{ background: 'var(--card-bg)', color: 'var(--text-main)' }}>COD (All)</option>
               </select>
               {paymentFilter !== 'All' && (
                 <button
@@ -2361,6 +2370,7 @@ const Orders = () => {
                     <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Route 2</th>
                     <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Route 3</th>
                     <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Total & Status</th>
+                    <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Payment Status</th>
                     <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase', textAlign: 'right', minWidth: '180px' }}>Actions</th>
                   </tr>
                 </thead>
@@ -2713,6 +2723,37 @@ const Orders = () => {
                               {getStatusBadge(order.orderStatus, order.returnStatus)}
                             </div>
                           </div>
+                        </td>
+
+                        {/* Payment Status (Pending, Online, Cash) */}
+                        <td style={{ padding: '16px 20px', verticalAlign: 'top' }}>
+                          {(() => {
+                            const payLabel = getOrderPaymentStatus(order);
+                            const badgeStyle = payLabel === 'Cash'
+                              ? { bg: 'rgba(34, 197, 94, 0.14)', color: '#22c55e', border: 'rgba(34, 197, 94, 0.3)' }
+                              : payLabel === 'Online'
+                                ? { bg: 'rgba(59, 130, 246, 0.14)', color: '#3b82f6', border: 'rgba(59, 130, 246, 0.3)' }
+                                : { bg: 'rgba(245, 158, 11, 0.14)', color: '#f59e0b', border: 'rgba(245, 158, 11, 0.3)' };
+                            return (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
+                                <span style={{
+                                  padding: '5px 11px',
+                                  borderRadius: '8px',
+                                  fontSize: '11.5px',
+                                  fontWeight: 800,
+                                  background: badgeStyle.bg,
+                                  color: badgeStyle.color,
+                                  border: `1px solid ${badgeStyle.border}`,
+                                  display: 'inline-block'
+                                }}>
+                                  {payLabel}
+                                </span>
+                                <span style={{ fontSize: '10.5px', color: 'var(--text-dim)', fontWeight: 600 }}>
+                                  {order.paymentMethod || 'COD'}
+                                </span>
+                              </div>
+                            );
+                          })()}
                         </td>
 
                         {/* Actions */}
