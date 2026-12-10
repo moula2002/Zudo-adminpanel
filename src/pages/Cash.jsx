@@ -1,5 +1,5 @@
 import toast from 'react-hot-toast';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import axios from '../utils/api';
 import {
   Plus,
@@ -44,6 +44,27 @@ const getTaskStatus = ({ collectionStatus, paymentStatus, pendingAmount, onlineV
   if (Number(pendingAmount) > 0 || collectionStatus === 'Partial') return 'Pending';
   return collectionStatus || (['Paid', 'Completed'].includes(paymentStatus) ? 'Completed' : 'Pending');
 };
+
+const getTaskStatusLabel = (task, status) => {
+  if (task.onlineVerificationPending) return 'Online payment pending';
+  if (status === 'Pending' && task.assignedRole === 'Cash Collector') return 'Pending CC';
+  if (status !== 'Completed') return status;
+
+  const method = task.paymentMethod?.trim().toLowerCase();
+  if (['cash', 'cod', 'cash at delivery'].includes(method)) return 'Paid Cash';
+  if (task.onlineTransactionId || task.onlinePaymentStatus === 'Verified' ||
+      ['online', 'upi', 'upi at delivery', 'razorpay', 'phonepe', 'cashfree', 'bank transfer'].includes(method)) {
+    return 'Paid online';
+  }
+  return 'Paid';
+};
+
+const canVerifyOnlinePayment = (task) =>
+  task?.onlineVerificationPending === true &&
+  task.paymentStatus === 'Pending' &&
+  task.onlinePaymentStatus === 'Pending' &&
+  Boolean(task.onlineTransactionId?.trim()) &&
+  !['Cancelled', 'Returned', 'Rejected', 'Rejected by Seller'].includes(task.orderStatus);
 
 const Cash = () => {
   const [showForm, setShowForm] = useState(false);
@@ -103,6 +124,8 @@ const Cash = () => {
   const [taskSearch, setTaskSearch] = useState('');
   const [activeSection, setActiveSection] = useState('all'); // 'all' | 'reconciliation' | 'history'
   const [historyModalTask, setHistoryModalTask] = useState(null);
+  const [verifyingOrderId, setVerifyingOrderId] = useState(null);
+  const verificationInFlight = useRef(false);
 
   useEffect(() => {
     const handleResize = () => {
@@ -123,9 +146,59 @@ const Cash = () => {
       const { data } = await axios.get('/cashcollectors/reconciliation', { skipCache: true });
       if (data && data.summary) {
         setReconciliation(data);
+        return data;
       }
     } catch (error) {
       console.error('Error fetching cash reconciliation:', error);
+    }
+    return null;
+  };
+
+  const handleVerifyOnlinePayment = async (task) => {
+    if (verificationInFlight.current || !canVerifyOnlinePayment(task)) return;
+
+    verificationInFlight.current = true;
+    setVerifyingOrderId(task._id);
+    try {
+      const current = await fetchReconciliation();
+      if (!current) {
+        toast.error('Could not refresh the payment. Try again.');
+        return;
+      }
+
+      const latest = current.tasks?.find((order) => order._id === task._id);
+      if (!canVerifyOnlinePayment(latest)) {
+        toast.error('This payment is no longer pending verification.');
+        return;
+      }
+      if (latest.onlineTransactionId !== task.onlineTransactionId ||
+          latest.expectedAmount !== task.expectedAmount) {
+        toast.error('Payment details changed. Review the updated transaction before verifying.');
+        return;
+      }
+
+      const amount = Number(latest.expectedAmount).toLocaleString('en-IN', {
+        style: 'currency',
+        currency: 'INR'
+      });
+      if (!window.confirm(
+        'Mark order #' + latest.orderRef + ' as paid online?\n\n' +
+        'Confirm that transaction ' + latest.onlineTransactionId + ' for ' + amount +
+        ' matches your bank or payment provider record.'
+      )) return;
+
+      await axios.put('/payments/online-orders/' + latest._id + '/status', {
+        action: 'VERIFY_PAYMENT'
+      });
+
+      const updated = await fetchReconciliation();
+      toast.success(updated ? 'Online payment verified.' : 'Payment verified. Refresh to update the list.');
+    } catch (error) {
+      await fetchReconciliation();
+      toast.error(error.response?.data?.message || 'Could not confirm the payment. Check the latest status.');
+    } finally {
+      verificationInFlight.current = false;
+      setVerifyingOrderId(null);
     }
   };
 
@@ -683,7 +756,7 @@ const Cash = () => {
               Automatic Cash Collection & Reconciliation
             </h3>
             <p style={{ fontSize: '12px', color: 'var(--text-dim)', margin: '2px 0 0' }}>
-              Collection balances update as cash collectors and drivers record payments and admins verify online transactions.
+              Collection balances update when cash collectors and drivers record payments.
             </p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -896,6 +969,7 @@ const Cash = () => {
                 .map(t => {
                   const status = getTaskStatus(t);
                   const failed = status === 'Failed' || status === 'Cancelled';
+                  const remarks = status === 'Completed' ? '' : t.codRemarks?.trim();
                   return (
                   <tr key={t._id} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
                     <td style={{ padding: '10px 12px', fontWeight: 800, color: 'var(--primary)' }}>
@@ -913,15 +987,37 @@ const Cash = () => {
                     <td style={{ padding: '10px 12px', fontWeight: 700, color: '#22c55e' }}>₹{Number(t.collectedAmount || 0).toLocaleString('en-IN')}</td>
                     <td style={{ padding: '10px 12px', fontWeight: 700, color: '#f59e0b' }}>₹{Number(t.pendingAmount || 0).toLocaleString('en-IN')}</td>
                     <td style={{ padding: '10px 12px' }}>
-                      <span style={{
-                        padding: '3px 9px', borderRadius: '8px', fontSize: '11px', fontWeight: 700,
-                        background: status === 'Completed' ? 'rgba(34,197,94,0.14)' : failed ? 'rgba(239,68,68,0.14)' : 'rgba(245,158,11,0.14)',
-                        color: status === 'Completed' ? '#22c55e' : failed ? '#ef4444' : '#f59e0b'
-                      }}>
-                        {t.onlineVerificationPending ? 'Awaiting verification' : status}
-                      </span>
-                      {t.onlineTransactionId && <div style={{ fontSize: '11px', marginTop: '4px', overflowWrap: 'anywhere' }}>Transaction ID {t.onlineTransactionId}</div>}
-                      {t.codRemarks?.trim() && <div style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '4px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{t.codRemarks}</div>}
+                      <div style={{ display: 'flex', alignItems: 'flex-start', flexWrap: 'wrap', gap: '4px 8px' }}>
+                        <span style={{
+                          padding: '3px 9px', borderRadius: '8px', fontSize: '11px', fontWeight: 700, whiteSpace: 'nowrap',
+                          background: status === 'Completed' ? 'rgba(34,197,94,0.14)' : failed ? 'rgba(239,68,68,0.14)' : 'rgba(245,158,11,0.14)',
+                          color: status === 'Completed' ? '#22c55e' : failed ? '#ef4444' : '#f59e0b'
+                        }}>
+                          {getTaskStatusLabel(t, status)}
+                        </span>
+                        {(t.onlineTransactionId || remarks) && (
+                          <div style={{ flex: '1 1 100px', minWidth: 0, paddingTop: '3px', fontSize: '11px', overflowWrap: 'anywhere' }}>
+                            {t.onlineTransactionId && (
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                <span>Transaction ID {t.onlineTransactionId}</span>
+                                {canVerifyOnlinePayment(t) && (
+                                  <button
+                                    type="button"
+                                    title="Verify online payment"
+                                    aria-label={'Verify online payment for ' + t.orderRef}
+                                    disabled={verifyingOrderId !== null}
+                                    onClick={() => handleVerifyOnlinePayment(t)}
+                                    style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0, padding: '3px', borderRadius: '5px', border: '1px solid rgba(34,197,94,0.35)', background: 'rgba(34,197,94,0.12)', color: '#22c55e', cursor: verifyingOrderId !== null ? 'wait' : 'pointer' }}
+                                  >
+                                    {verifyingOrderId === t._id ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                            {remarks && <div style={{ color: 'var(--text-dim)', whiteSpace: 'pre-wrap' }}>{remarks}</div>}
+                          </div>
+                        )}
+                      </div>
                     </td>
                     <td style={{ padding: '10px 12px', textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
@@ -972,6 +1068,11 @@ const Cash = () => {
               </div>
               <button onClick={() => setHistoryModalTask(null)} style={{ background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}><X size={18} /></button>
             </div>
+            {historyModalTask.onlineTransactionId && (
+              <div style={{ fontSize: '12px', color: 'var(--text-dim)', marginBottom: '14px', overflowWrap: 'anywhere' }}>
+                Online transaction ID <strong style={{ color: 'var(--text-main)' }}>{historyModalTask.onlineTransactionId}</strong>
+              </div>
+            )}
             {(historyModalTask.codCollectionHistory || []).length === 0 ? (
               <div style={{ padding: '20px', textAlign: 'center', color: 'var(--text-dim)', fontSize: '12.5px' }}>No collection events recorded yet.</div>
             ) : (
@@ -982,7 +1083,9 @@ const Cash = () => {
                       <span>{h.collectorName || 'Collector'} ({h.collectorRole || 'Driver'}) — {h.status}</span>
                       <span style={{ color: '#22c55e' }}>+₹{Number(h.amount || 0).toLocaleString('en-IN')}</span>
                     </div>
-                    {h.notes && <div style={{ color: 'var(--text-dim)', marginTop: '3px', fontSize: '11.5px' }}>{h.notes}</div>}
+                    {getTaskStatus(historyModalTask) !== 'Completed' && h.notes && (
+                      <div style={{ color: 'var(--text-dim)', marginTop: '3px', fontSize: '11.5px' }}>{h.notes}</div>
+                    )}
                     <div style={{ color: 'var(--text-dim)', marginTop: '3px', fontSize: '10.5px' }}>{h.collectedAt ? new Date(h.collectedAt).toLocaleString() : '-'}</div>
                   </div>
                 ))}
