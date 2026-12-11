@@ -126,6 +126,7 @@ const Cash = () => {
   const [activeSection, setActiveSection] = useState('all'); // 'all' | 'reconciliation' | 'history'
   const [historyModalTask, setHistoryModalTask] = useState(null);
   const [verifyingOrderId, setVerifyingOrderId] = useState(null);
+  const [onlineReview, setOnlineReview] = useState(null);
   const verificationInFlight = useRef(false);
 
   useEffect(() => {
@@ -182,6 +183,12 @@ const Cash = () => {
         style: 'currency',
         currency: 'INR'
       });
+      const submission = latest.codCollectionHistory?.at(-1);
+      if (submission?.status === 'Online Pending Verification' && submission.collectorRole === 'cash_collector') {
+        setOnlineReview({ task: latest, submissionId: submission._id, amount });
+        return;
+      }
+
       if (!window.confirm(
         'Mark order #' + latest.orderRef + ' as paid online?\n\n' +
         'Confirm that transaction ' + latest.onlineTransactionId + ' for ' + amount +
@@ -197,6 +204,31 @@ const Cash = () => {
     } catch (error) {
       await fetchReconciliation();
       toast.error(error.response?.data?.message || 'Could not confirm the payment. Check the latest status.');
+    } finally {
+      verificationInFlight.current = false;
+      setVerifyingOrderId(null);
+    }
+  };
+
+  const handleOnlineReview = async (action) => {
+    if (!onlineReview || verificationInFlight.current) return;
+
+    const { task, submissionId } = onlineReview;
+    verificationInFlight.current = true;
+    setVerifyingOrderId(task._id);
+    try {
+      const { data } = await axios.put('/cashcollectors/collections/' + task._id + '/online-review', {
+        action,
+        submissionId,
+        transactionId: task.onlineTransactionId
+      });
+      setOnlineReview(null);
+      const updated = await fetchReconciliation();
+      toast.success(updated ? data.message : 'Payment reviewed. Refresh to update the list.');
+    } catch (error) {
+      if (error.response?.status === 409) setOnlineReview(null);
+      await fetchReconciliation();
+      toast.error(error.response?.data?.message || 'Could not review the online payment.');
     } finally {
       verificationInFlight.current = false;
       setVerifyingOrderId(null);
@@ -901,6 +933,50 @@ const Cash = () => {
           </table>
         </div>
       </div>
+
+      {onlineReview && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1150, padding: '16px' }}>
+          <div className="glass-card" role="dialog" aria-modal="true" aria-labelledby="online-review-title" style={{ width: '100%', maxWidth: '440px', borderRadius: '22px', padding: '22px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h4 id="online-review-title" style={{ margin: 0 }}>Verify online payment</h4>
+              <button
+                type="button"
+                aria-label="Close payment verification"
+                disabled={verifyingOrderId !== null}
+                onClick={() => setOnlineReview(null)}
+                style={{ background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <p style={{ color: 'var(--text-dim)', fontSize: '13px' }}>
+              Order #{onlineReview.task.orderRef} • {onlineReview.amount}
+            </p>
+            <p style={{ overflowWrap: 'anywhere' }}>Transaction ID <strong>{onlineReview.task.onlineTransactionId}</strong></p>
+            <p style={{ color: 'var(--text-dim)', fontSize: '13px' }}>
+              Check the transaction ID and amount against your bank or payment provider. Accept marks the order paid. Reject returns it to pending for collection.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '18px' }}>
+              <button
+                type="button"
+                disabled={verifyingOrderId !== null}
+                onClick={() => handleOnlineReview('reject')}
+                style={{ padding: '8px 16px', background: 'transparent', border: '1px solid #ef4444', color: '#ef4444', borderRadius: '8px', cursor: 'pointer' }}
+              >
+                Reject
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={verifyingOrderId !== null}
+                onClick={() => handleOnlineReview('accept')}
+              >
+                Accept
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Task Collection History Modal */}
       {historyModalTask && (
