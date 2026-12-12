@@ -511,8 +511,8 @@ const Invoices = () => {
     }
   };
 
-  const handlePreview = (selectedOrders = filteredOrders) => {
-    fetchAdminUpiQr();
+  const handlePreview = async (selectedOrders = filteredOrders) => {
+    await fetchAdminUpiQr();
     setPreviewOrders(selectedOrders);
     setShowPreview(true);
   };
