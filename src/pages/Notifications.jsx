@@ -26,6 +26,7 @@ const Notifications = () => {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
+  const [resendLoadingId, setResendLoadingId] = useState(null);
   const [status, setStatus] = useState({ type: '', message: '' });
   
   // Send Form State
@@ -102,6 +103,53 @@ const Notifications = () => {
       setStatus({ type: 'error', message: 'Failed to dispatch notification.' });
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  const handleReuseNotification = (notification) => {
+    if (!notification) return;
+    const validRecipient = recipients.some(r => r.value === notification.recipient)
+      ? notification.recipient
+      : 'all';
+    setFormData({
+      title: notification.title || '',
+      description: notification.message || notification.description || '',
+      image: notification.image || '',
+      recipient: validRecipient
+    });
+    setStatus({ type: '', message: '' });
+    setActiveTab('send');
+    toast.success('Notification loaded — click Send Broadcast to resend');
+  };
+
+  const handleResendDirect = async (e, notification) => {
+    e.stopPropagation();
+    if (!notification || resendLoadingId) return;
+    setResendLoadingId(notification._id);
+    setStatus({ type: '', message: '' });
+    try {
+      const locationId = notification.locationId || getActiveLocation();
+      const validRecipient = recipients.some(r => r.value === notification.recipient)
+        ? notification.recipient
+        : 'all';
+      const payload = {
+        title: notification.title || '',
+        description: notification.message || notification.description || '',
+        message: notification.message || notification.description || '',
+        image: notification.image || undefined,
+        recipient: validRecipient,
+        locationId: locationId || undefined
+      };
+
+      await api.post('/notifications', payload);
+      setStatus({ type: 'success', message: `Notification "${notification.title}" resent successfully!` });
+      toast.success('Notification resent successfully!');
+      fetchNotifications();
+    } catch (error) {
+      setStatus({ type: 'error', message: 'Failed to resend notification.' });
+      toast.error('Failed to resend notification');
+    } finally {
+      setResendLoadingId(null);
     }
   };
 
@@ -287,14 +335,20 @@ const Notifications = () => {
                 notifications.map(n => {
                   const recipientConfig = recipients.find(r => r.value === n.recipient) || recipients[0];
                   return (
-                    <div key={n._id} style={{ 
-                      padding: '20px', 
-                      borderRadius: '20px', 
-                      background: 'var(--glass-bg)', 
-                      border: '1px solid var(--glass-border)',
-                      display: 'flex',
-                      gap: '16px'
-                    }}>
+                    <div
+                      key={n._id}
+                      onClick={() => handleReuseNotification(n)}
+                      title="Click to load into Send Notification form"
+                      style={{ 
+                        padding: '20px', 
+                        borderRadius: '20px', 
+                        background: 'var(--glass-bg)', 
+                        border: '1px solid var(--glass-border)',
+                        display: 'flex',
+                        gap: '16px',
+                        cursor: 'pointer'
+                      }}
+                    >
                       <div style={{ 
                         width: '44px', 
                         height: '44px', 
@@ -351,9 +405,45 @@ const Notifications = () => {
                               </span>
                             )}
                           </div>
-                          <button onClick={() => handleDelete(n._id)} style={{ color: '#ef4444', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <Trash2 size={16} />
-                          </button>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <button
+                              type="button"
+                              onClick={(e) => handleResendDirect(e, n)}
+                              disabled={resendLoadingId === n._id}
+                              style={{
+                                color: 'var(--primary)',
+                                background: 'rgba(99, 102, 241, 0.1)',
+                                border: 'none',
+                                borderRadius: '8px',
+                                padding: '5px 10px',
+                                fontSize: '11px',
+                                fontWeight: 700,
+                                cursor: resendLoadingId === n._id ? 'not-allowed' : 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '5px'
+                              }}
+                              title="Resend this notification now"
+                            >
+                              {resendLoadingId === n._id ? (
+                                <Loader2 size={13} className="animate-spin" />
+                              ) : (
+                                <Send size={13} />
+                              )}
+                              <span>{resendLoadingId === n._id ? 'Sending...' : 'Resend'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDelete(n._id);
+                              }}
+                              style={{ color: '#ef4444', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                              title="Delete notification"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </div>
