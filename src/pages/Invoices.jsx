@@ -2458,7 +2458,7 @@ const Invoices = () => {
                   Start: {selectedSellerInvoice.startDate ? new Date(selectedSellerInvoice.startDate).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }) : '—'} | End: {selectedSellerInvoice.endDate ? new Date(selectedSellerInvoice.endDate).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }) : '—'}
                 </div>
                 <div style={{ fontSize: '12px', color: 'var(--text-dim)', marginTop: '2px' }}>
-                  Uploaded: {selectedSellerInvoice.createdAt ? new Date(selectedSellerInvoice.createdAt).toLocaleString() : '—'}
+                  Uploaded: {selectedSellerInvoice.createdAt ? new Date(selectedSellerInvoice.createdAt).toLocaleString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }) : '—'}
                 </div>
                 <div style={{ fontSize: '12px', color: 'var(--primary)', marginTop: '2px', fontWeight: 600 }}>
                   {selectedSellerInvoice.serialNumber
