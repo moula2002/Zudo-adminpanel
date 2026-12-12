@@ -164,22 +164,29 @@ const Invoices = () => {
     };
   }, []);
 
-  const loadAuthenticatedImageById = async (invoiceId, imageId) => {
+  const loadAuthenticatedImageById = async (invoiceId, imageId, fallbackMimeType = '') => {
     const key = `${invoiceId}_${imageId}`;
-    if (!invoiceId || !imageId || sellerImageBlobs[invoiceId]?.[imageId] || sellerImageLoading[key]) return;
+    if (!invoiceId || !imageId) return null;
+    if (sellerImageBlobs[invoiceId]?.[imageId]) return sellerImageBlobs[invoiceId][imageId];
+    if (sellerImageLoading[key]) return null;
 
     setSellerImageLoading(prev => ({ ...prev, [key]: true }));
     try {
       const res = await api.get(`/seller-invoices/${invoiceId}/images/${imageId}`, {
-        responseType: 'blob'
+        responseType: 'blob',
+        skipCache: true
       });
-      const blobUrl = URL.createObjectURL(res.data);
+      const mimeType = res.headers?.['content-type'] || res.data?.type || fallbackMimeType || 'application/octet-stream';
+      const typedBlob = new Blob([res.data], { type: mimeType });
+      const blobUrl = URL.createObjectURL(typedBlob);
       setSellerImageBlobs(prev => ({
         ...prev,
         [invoiceId]: { ...(prev[invoiceId] || {}), [imageId]: blobUrl }
       }));
+      return blobUrl;
     } catch (err) {
       console.warn(`Could not load image ${imageId} for invoice ${invoiceId}:`, err.message);
+      return null;
     } finally {
       setSellerImageLoading(prev => ({ ...prev, [key]: false }));
     }
@@ -189,12 +196,20 @@ const Invoices = () => {
     setSelectedSellerInvoice(inv);
     setShowSellerInvoiceModal(true);
 
+    if (Array.isArray(inv.images) && inv.images.length > 0) {
+      inv.images.forEach(img => {
+        const imgId = img._id || img.id;
+        if (imgId) loadAuthenticatedImageById(inv._id, imgId, img.mimeType || img.fileType);
+      });
+    }
+
     try {
-      const { data } = await api.get(`/seller-invoices/${inv._id}/images`);
+      const { data } = await api.get(`/seller-invoices/${inv._id}/images`, { skipCache: true });
       if (Array.isArray(data)) {
         setSelectedSellerInvoice(prev => ({ ...prev, detailedImages: data }));
         data.forEach(img => {
-          loadAuthenticatedImageById(inv._id, img._id);
+          const imgId = img._id || img.id;
+          if (imgId) loadAuthenticatedImageById(inv._id, imgId, img.mimeType || img.fileType);
         });
       }
     } catch (e) {
@@ -2440,32 +2455,62 @@ const Invoices = () => {
                   gap: '16px'
                 }}>
                   {(selectedSellerInvoice.detailedImages || selectedSellerInvoice.images).map((imgDoc, idx) => {
-                    const imgBlobUrl = sellerImageBlobs[selectedSellerInvoice._id]?.[imgDoc._id];
-                    const isLoading = sellerImageLoading[`${selectedSellerInvoice._id}_${imgDoc._id}`];
+                    const resolvedImageId = imgDoc._id || imgDoc.id || 'legacy';
+                    const imgBlobUrl = sellerImageBlobs[selectedSellerInvoice._id]?.[resolvedImageId];
+                    const isLoading = sellerImageLoading[`${selectedSellerInvoice._id}_${resolvedImageId}`];
                     const docIsPdf = (imgDoc.mimeType || imgDoc.fileType || '').toLowerCase() === 'application/pdf' ||
                       (imgDoc.originalName || imgDoc.filename || '').toLowerCase().endsWith('.pdf');
                     const downloadFileName = imgDoc.originalName || imgDoc.filename || `invoice-${selectedSellerInvoice.invoiceNumber || selectedSellerInvoice._id}-${idx + 1}${docIsPdf ? '.pdf' : '.jpg'}`;
 
-                    const handleTriggerFileDownload = async () => {
-                      if (imgBlobUrl) {
-                        const a = document.createElement('a');
-                        a.href = imgBlobUrl;
-                        a.download = downloadFileName;
-                        document.body.appendChild(a);
-                        a.click();
-                        a.remove();
-                        return;
-                      }
+                    const handlePreviewDocument = async () => {
                       try {
-                        const res = await api.get(`/seller-invoices/${selectedSellerInvoice._id}/images/${imgDoc._id}?download=1`, { responseType: 'blob' });
-                        const url = URL.createObjectURL(res.data);
+                        let blobUrl = imgBlobUrl;
+                        if (!blobUrl) {
+                          blobUrl = await loadAuthenticatedImageById(
+                            selectedSellerInvoice._id,
+                            resolvedImageId,
+                            imgDoc.mimeType || imgDoc.fileType || (docIsPdf ? 'application/pdf' : 'image/jpeg')
+                          );
+                        }
+                        if (!blobUrl) {
+                          toast.error('Failed to load preview');
+                          return;
+                        }
+                        if (docIsPdf) {
+                          const pdfBlob = await fetch(blobUrl).then(r => r.blob());
+                          setSellerInvoicePreviewUrl(URL.createObjectURL(new Blob([pdfBlob], { type: 'application/pdf' })));
+                        } else {
+                          setImageModalUrl(blobUrl);
+                        }
+                      } catch {
+                        toast.error('Failed to open preview');
+                      }
+                    };
+
+                    const handleTriggerFileDownload = async () => {
+                      try {
+                        if (imgBlobUrl) {
+                          const a = document.createElement('a');
+                          a.href = imgBlobUrl;
+                          a.download = downloadFileName;
+                          document.body.appendChild(a);
+                          a.click();
+                          a.remove();
+                          return;
+                        }
+                        const res = await api.get(`/seller-invoices/${selectedSellerInvoice._id}/images/${resolvedImageId}?download=1`, {
+                          responseType: 'blob',
+                          skipCache: true
+                        });
+                        const mimeType = res.headers?.['content-type'] || imgDoc.mimeType || imgDoc.fileType || (docIsPdf ? 'application/pdf' : 'application/octet-stream');
+                        const url = URL.createObjectURL(new Blob([res.data], { type: mimeType }));
                         const a = document.createElement('a');
                         a.href = url;
                         a.download = downloadFileName;
                         document.body.appendChild(a);
                         a.click();
                         a.remove();
-                        setTimeout(() => URL.revokeObjectURL(url), 1000);
+                        setTimeout(() => URL.revokeObjectURL(url), 10000);
                       } catch {
                         toast.error('Failed to download file');
                       }
@@ -2484,21 +2529,14 @@ const Invoices = () => {
                         }}
                       >
                         <div 
-                          onClick={() => {
-                            if (!imgBlobUrl) return;
-                            if (docIsPdf) {
-                              window.open(imgBlobUrl, '_blank', 'noopener,noreferrer');
-                            } else {
-                              setImageModalUrl(imgBlobUrl);
-                            }
-                          }}
+                          onClick={handlePreviewDocument}
                           style={{
                             height: '180px',
                             background: '#000',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            cursor: imgBlobUrl ? 'pointer' : 'default',
+                            cursor: 'pointer',
                             position: 'relative'
                           }}
                         >
@@ -2561,21 +2599,21 @@ const Invoices = () => {
                           </div>
 
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                            {imgBlobUrl && (
-                              <button
-                                type="button"
-                                onClick={() => docIsPdf ? window.open(imgBlobUrl, '_blank', 'noopener,noreferrer') : setImageModalUrl(imgBlobUrl)}
-                                className="btn-secondary"
-                                style={{ padding: '4px 10px', fontSize: '11px', height: 'auto' }}
-                              >
-                                {docIsPdf ? 'Open' : 'View'}
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              onClick={handlePreviewDocument}
+                              className="btn-secondary"
+                              style={{ padding: '4px 10px', fontSize: '11px', height: 'auto', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                              title="Preview file"
+                            >
+                              <Eye size={12} />
+                              <span>Preview</span>
+                            </button>
                             <button
                               type="button"
                               onClick={handleTriggerFileDownload}
                               className="btn-primary"
-                              style={{ padding: '4px 10px', fontSize: '11px', height: 'auto', width: 'auto' }}
+                              style={{ padding: '4px 10px', fontSize: '11px', height: 'auto', width: 'auto', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                               title="Download file"
                             >
                               <Download size={12} />
@@ -2617,25 +2655,6 @@ const Invoices = () => {
                 style={{ padding: '10px 20px' }}
               >
                 Close
-              </button>
-              <button 
-                onClick={() => handlePreviewSellerInvoice(selectedSellerInvoice._id)}
-                className="btn-primary"
-                style={{ padding: '10px 20px', background: 'rgba(99, 102, 241, 0.15)', color: 'var(--primary)', border: 'none' }}
-                disabled={previewingSellerInvoiceId === selectedSellerInvoice._id}
-              >
-                <Eye size={16} />
-                <span style={{ marginLeft: '6px' }}>
-                  {previewingSellerInvoiceId === selectedSellerInvoice._id ? 'Generating Preview...' : 'Preview PDF'}
-                </span>
-              </button>
-              <button 
-                onClick={() => handleDownloadInvoice(selectedSellerInvoice._id)}
-                className="btn-primary"
-                style={{ padding: '10px 20px' }}
-              >
-                <Download size={16} />
-                <span style={{ marginLeft: '6px' }}>Download PDF</span>
               </button>
             </div>
           </div>
