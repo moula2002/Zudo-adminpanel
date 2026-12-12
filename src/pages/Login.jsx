@@ -25,7 +25,7 @@ const Login = () => {
     setFetchingLocations(true);
     setLocationError('');
     try {
-      const { data } = await api.get('/locations/active', { skipCache: true, timeout: 10000 });
+      const { data } = await api.get('/locations/active', { skipCache: true, timeout: 25000 });
       if (Array.isArray(data)) {
         setLocations(data);
       } else {

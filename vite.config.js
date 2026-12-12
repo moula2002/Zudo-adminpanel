@@ -40,6 +40,27 @@ export default defineConfig(({ mode }) => {
           ws: false
         }
       }
+    },
+    preview: {
+      port: 4173,
+      proxy: {
+        '/api': {
+          target: proxyTarget,
+          changeOrigin: true,
+          secure: false,
+        },
+        '/uploads': {
+          target: proxyTarget,
+          changeOrigin: true,
+          secure: false,
+        },
+        '/socket.io': {
+          target: proxyTarget,
+          changeOrigin: true,
+          secure: false,
+          ws: false
+        }
+      }
     }
   };
 });

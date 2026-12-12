@@ -1,19 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
-  Settings as SettingsIcon, Save, Plus, CheckCircle, Trash2, ShieldCheck, Wallet, RefreshCw 
+  Settings as SettingsIcon, CheckCircle, Trash2, ShieldCheck, RefreshCw, UploadCloud, Image as ImageIcon, Loader2 
 } from 'lucide-react';
-import api from '../utils/api';
+import api, { uploadApi, getImageUrl } from '../utils/api';
 
 const Settings = () => {
   const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [status, setStatus] = useState({ type: '', message: '' });
-  
-  // UPI states
-  const [activeUpi, setActiveUpi] = useState('');
-  const [upiList, setUpiList] = useState([]);
-  const [newUpi, setNewUpi] = useState('');
+  const fileInputRef = useRef(null);
 
-  // Load UPI configurations from DB on mount
+  // UPI QR / Image state (preserve existing upi_config fields if present)
+  const [upiImageUrl, setUpiImageUrl] = useState('');
+  const [existingConfig, setExistingConfig] = useState({});
+
+  // Load UPI image configuration from DB on mount
   useEffect(() => {
     fetchUpiConfig();
   }, []);
@@ -23,77 +24,83 @@ const Settings = () => {
     try {
       const { data } = await api.get('/settings/upi_config');
       if (data && data.value) {
-        setActiveUpi(data.value.activeUpi || 'MSSNBTRADINGCO.eazypay@icici');
-        setUpiList(data.value.upiList || ['MSSNBTRADINGCO.eazypay@icici', 'snbtrading@ybl', 'snbtrading@okaxis']);
+        setExistingConfig(data.value);
+        setUpiImageUrl(data.value.upiImageUrl || '');
       }
     } catch (err) {
-      // If setting doesn't exist, seed it
-      const defaultList = ['MSSNBTRADINGCO.eazypay@icici', 'snbtrading@ybl', 'snbtrading@okaxis'];
-      const defaultActive = 'MSSNBTRADINGCO.eazypay@icici';
-      setActiveUpi(defaultActive);
-      setUpiList(defaultList);
-      saveUpiConfig(defaultActive, defaultList);
+      // Setting may not exist yet
+      setExistingConfig({});
+      setUpiImageUrl('');
     } finally {
       setLoading(false);
     }
   };
 
-  const saveUpiConfig = async (active, list) => {
+  const saveUpiImageConfig = async (imageUrl) => {
+    const nextValue = {
+      ...existingConfig,
+      upiImageUrl: imageUrl
+    };
+    await api.post('/settings/upi_config', { value: nextValue });
+    setExistingConfig(nextValue);
+    setUpiImageUrl(imageUrl);
+    if (imageUrl) {
+      localStorage.setItem('zudo_upi_image', imageUrl);
+    } else {
+      localStorage.removeItem('zudo_upi_image');
+    }
+  };
+
+  const handleUpiImageUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      showStatus('error', 'Please select a valid image file (PNG, JPG, WEBP).');
+      return;
+    }
+
+    setUploading(true);
     try {
-      await api.post('/settings/upi_config', {
-        value: {
-          activeUpi: active,
-          upiList: list
-        }
+      const formData = new FormData();
+      formData.append('file', file);
+      const uploadRes = await uploadApi.post('/upload', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
       });
-      localStorage.setItem('zudo_upi_id', active);
-      localStorage.setItem('zudo_upi_list', JSON.stringify(list));
+      const uploadedUrl =
+        uploadRes.data?.url ||
+        uploadRes.data?.secure_url ||
+        uploadRes.data?.fileUrl ||
+        uploadRes.data?.filename ||
+        '';
+
+      if (!uploadedUrl) {
+        showStatus('error', 'Image upload failed. Please try again.');
+        return;
+      }
+
+      await saveUpiImageConfig(uploadedUrl);
+      showStatus('success', 'UPI image uploaded and saved successfully.');
     } catch (err) {
-      console.error('Failed to save UPI config to DB:', err);
+      console.error('Failed to upload UPI image:', err);
+      showStatus('error', 'Failed to upload UPI image. Please try again.');
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
-  const handleSetActive = async (upi) => {
-    setActiveUpi(upi);
-    await saveUpiConfig(upi, upiList);
-    showStatus('success', `Active UPI ID successfully updated to: ${upi}`);
-  };
-
-  const handleAddUpi = async (e) => {
-    e.preventDefault();
-    const trimmedUpi = newUpi.trim();
-    
-    // Simple UPI validation
-    if (!trimmedUpi) return;
-    if (!trimmedUpi.includes('@')) {
-      showStatus('error', 'Please enter a valid UPI ID (e.g. name@upi)');
-      return;
+  const handleRemoveUpiImage = async () => {
+    setUploading(true);
+    try {
+      await saveUpiImageConfig('');
+      showStatus('success', 'UPI image removed successfully.');
+    } catch (err) {
+      console.error('Failed to remove UPI image:', err);
+      showStatus('error', 'Failed to remove UPI image.');
+    } finally {
+      setUploading(false);
     }
-
-    if (upiList.includes(trimmedUpi)) {
-      showStatus('error', 'This UPI ID already exists in the options list');
-      return;
-    }
-
-    const updatedList = [...upiList, trimmedUpi];
-    setUpiList(updatedList);
-    await saveUpiConfig(activeUpi, updatedList);
-    setNewUpi('');
-    showStatus('success', `Added "${trimmedUpi}" to options list.`);
-  };
-
-  const handleDeleteUpi = async (upiToDelete, e) => {
-    e.stopPropagation(); // Prevent setting as active
-    
-    if (upiToDelete === activeUpi) {
-      showStatus('error', 'Cannot delete the currently active UPI ID. Please set another active UPI ID first.');
-      return;
-    }
-
-    const updatedList = upiList.filter(upi => upi !== upiToDelete);
-    setUpiList(updatedList);
-    await saveUpiConfig(activeUpi, updatedList);
-    showStatus('success', 'UPI ID option removed successfully.');
   };
 
   const showStatus = (type, message) => {
@@ -112,7 +119,7 @@ const Settings = () => {
           <SettingsIcon size={32} className="text-[var(--primary)]" />
           Settings Panel
         </h1>
-        <p className="text-sm text-[var(--text-dim)] mt-1">Configure general gateway parameters and UPI accounts</p>
+        <p className="text-sm text-[var(--text-dim)] mt-1">Manage UPI payment QR / image configuration</p>
       </div>
 
       {/* Success/Error Toast */}
@@ -135,113 +142,130 @@ const Settings = () => {
 
       <div className="grid-responsive" style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '32px', alignItems: 'start' }}>
         
-        {/* UPI Manager Box */}
+        {/* UPI Image Upload Box */}
         <div className="glass-card" style={{ padding: '32px', borderRadius: '24px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
           <div>
-            <h3 style={{ fontSize: '18px', fontWeight: 800, margin: '0 0 4px 0', color: 'var(--text-main)' }}>UPI Payment Gateway Configurations</h3>
-            <p style={{ fontSize: '13px', color: 'var(--text-dim)', margin: 0 }}>Select or register standard UPI addresses for receiving payments</p>
+            <h3 style={{ fontSize: '18px', fontWeight: 800, margin: '0 0 4px 0', color: 'var(--text-main)' }}>UPI Image Upload</h3>
+            <p style={{ fontSize: '13px', color: 'var(--text-dim)', margin: 0 }}>Upload your UPI QR code image for receiving payments</p>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)' }}>REGISTERED UPI OPTIONS (CLICK TO ACTIVATE)</label>
-            
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {upiList.map((upi) => {
-                const isActive = upi === activeUpi;
-                return (
-                  <div 
-                    key={upi}
-                    onClick={() => handleSetActive(upi)}
-                    style={{
-                      padding: '16px 20px',
-                      borderRadius: '16px',
-                      border: isActive ? '2px solid var(--primary)' : '1px solid var(--glass-border)',
-                      background: isActive ? 'rgba(99, 102, 241, 0.08)' : 'var(--glass-bg)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      cursor: 'pointer',
-                      transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-                      boxShadow: isActive ? '0 4px 15px rgba(99, 102, 241, 0.15)' : 'none'
-                    }}
-                    onMouseEnter={(e) => {
-                      if (!isActive) e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.2)';
-                    }}
-                    onMouseLeave={(e) => {
-                      if (!isActive) e.currentTarget.style.borderColor = 'var(--glass-border)';
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <Wallet size={20} color={isActive ? 'var(--primary)' : 'var(--text-dim)'} />
-                      <span style={{ 
-                        fontSize: '14px', 
-                        fontWeight: isActive ? 700 : 500,
-                        color: isActive ? 'var(--text-main)' : 'var(--text-dim)'
-                      }}>{upi}</span>
-                    </div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleUpiImageUpload}
+            style={{ display: 'none' }}
+          />
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      {isActive ? (
-                        <span style={{ 
-                          fontSize: '11px', 
-                          fontWeight: 700, 
-                          color: 'var(--primary)',
-                          background: 'rgba(99, 102, 241, 0.15)',
-                          padding: '4px 10px',
-                          borderRadius: '20px'
-                        }}>Active Gateway</span>
-                      ) : (
-                        <button
-                          onClick={(e) => handleDeleteUpi(upi, e)}
-                          style={{
-                            background: 'none',
-                            border: 'none',
-                            cursor: 'pointer',
-                            color: '#ef4444',
-                            opacity: 0.7,
-                            display: 'flex',
-                            alignItems: 'center',
-                            padding: '4px',
-                            transition: 'opacity 0.2s'
-                          }}
-                          onMouseEnter={(e) => e.currentTarget.style.opacity = '1'}
-                          onMouseLeave={(e) => e.currentTarget.style.opacity = '0.7'}
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+          {loading ? (
+            <div style={{ padding: '48px 24px', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+              <Loader2 className="animate-spin" size={28} color="var(--primary)" />
             </div>
-          </div>
+          ) : upiImageUrl ? (
+            <div style={{
+              padding: '20px',
+              borderRadius: '18px',
+              border: '1px solid var(--glass-border)',
+              background: 'var(--glass-bg)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '16px'
+            }}>
+              <div style={{
+                width: '100%',
+                maxWidth: '280px',
+                aspectRatio: '1 / 1',
+                borderRadius: '14px',
+                overflow: 'hidden',
+                border: '1px solid var(--glass-border)',
+                background: '#ffffff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '12px'
+              }}>
+                <img
+                  src={getImageUrl(upiImageUrl)}
+                  alt="Uploaded UPI QR"
+                  style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                />
+              </div>
 
-          <hr style={{ border: 'none', borderTop: '1px solid var(--glass-border)', margin: '8px 0' }} />
-
-          {/* Add New UPI Form */}
-          <form onSubmit={handleAddUpi} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)' }}>REGISTER NEW UPI ADDRESS</label>
-            <div style={{ display: 'flex', gap: '12px' }}>
-              <input 
-                type="text" 
-                className="input-field" 
-                placeholder="e.g. companyname@okaxis"
-                value={newUpi}
-                onChange={e => setNewUpi(e.target.value)}
-                style={{ flex: 1 }}
-              />
-              <button 
-                type="submit" 
-                className="btn-primary" 
-                style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '0 20px', height: '48px', borderRadius: '14px' }}
-              >
-                <Plus size={18} />
-                <span>Add Option</span>
-              </button>
+              <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="btn-primary"
+                  style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 18px', borderRadius: '12px' }}
+                >
+                  {uploading ? <Loader2 className="animate-spin" size={16} /> : <UploadCloud size={16} />}
+                  <span>{uploading ? 'Uploading...' : 'Change UPI Image'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={handleRemoveUpiImage}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '10px 18px',
+                    borderRadius: '12px',
+                    border: '1px solid rgba(239, 68, 68, 0.25)',
+                    background: 'rgba(239, 68, 68, 0.1)',
+                    color: '#ef4444',
+                    fontWeight: 700,
+                    fontSize: '13px',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Trash2 size={16} />
+                  <span>Remove</span>
+                </button>
+              </div>
             </div>
-          </form>
-
+          ) : (
+            <div
+              onClick={() => !uploading && fileInputRef.current?.click()}
+              style={{
+                padding: '44px 24px',
+                borderRadius: '18px',
+                border: '2px dashed var(--glass-border)',
+                background: 'var(--glass-bg)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '12px',
+                cursor: uploading ? 'not-allowed' : 'pointer',
+                textAlign: 'center',
+                transition: 'border-color 0.2s ease'
+              }}
+            >
+              <div style={{
+                width: '56px',
+                height: '56px',
+                borderRadius: '16px',
+                background: 'rgba(99, 102, 241, 0.12)',
+                color: 'var(--primary)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}>
+                {uploading ? <Loader2 className="animate-spin" size={26} /> : <UploadCloud size={26} />}
+              </div>
+              <div>
+                <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-main)' }}>
+                  {uploading ? 'Uploading UPI Image...' : 'Click to upload UPI QR / Payment Image'}
+                </div>
+                <div style={{ fontSize: '12px', color: 'var(--text-dim)', marginTop: '4px' }}>
+                  Supports PNG, JPG, JPEG, WEBP
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Informational Widget */}
@@ -249,10 +273,10 @@ const Settings = () => {
           <div className="glass-card" style={{ padding: '32px', borderRadius: '24px', background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(168, 85, 247, 0.1))' }}>
             <h4 style={{ fontSize: '16px', fontWeight: 800, margin: '0 0 12px 0', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <ShieldCheck size={20} color="var(--primary)" />
-              Secure Gateway Syncing
+              UPI Image Syncing
             </h4>
             <p style={{ fontSize: '13px', color: 'var(--text-dim)', lineHeight: '1.6', margin: 0 }}>
-              The selected UPI Address will be dynamically attached to outgoing order requests, QR Code generation sheets, and digital checkout pages. Ensure that the active UPI ID matches your commercial bank settlements account.
+              The uploaded UPI QR image will be saved as your active payment image for digital checkout and order payment verification. Ensure the QR image is clear and matches your commercial bank settlements account.
             </p>
           </div>
 
