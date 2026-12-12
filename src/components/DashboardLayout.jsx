@@ -204,7 +204,8 @@ const DashboardLayout = ({ children }) => {
     { id: 'admins', to: '/admins', icon: Users, label: 'Admin Management', perm: 'manage_admins' },
     { id: 'b2b-verification', to: '/b2b-verification', icon: ShieldCheck, label: 'B2B Verification', perm: 'manage_b2b_verification' },
     { id: 'b2b-delivery-address-requests', to: '/b2b-delivery-address-requests', icon: MapPin, label: 'B2B Delivery Address Requests', visible: canReviewB2BDeliveryAddresses(admin) },
-    { id: 'payments', to: '/payments', icon: Wallet, label: 'Payments', perm: 'manage_sellers' },
+    // Hidden for now; preserved for future use
+    { id: 'payments', to: '/payments', icon: Wallet, label: 'Payments', perm: 'manage_sellers', visible: false },
     { id: 'cash', to: '/cash', icon: Wallet, label: 'Cash Management', perm: 'manage_cash' },
     { id: 'locations', to: '/locations', icon: MapPin, label: 'Locations', perm: 'manage_locations' },
     { id: 'reviews', to: '/reviews', icon: MessageSquare, label: 'Reviews', perm: 'manage_reviews' },

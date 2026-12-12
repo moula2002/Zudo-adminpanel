@@ -231,12 +231,17 @@ const Invoices = () => {
   };
 
   const handleClearInvoice = async (id) => {
-    if (!window.confirm('Are you sure you want to mark this invoice as cleared?')) return;
+    if (!window.confirm('Are you sure you want to confirm payment for this invoice?')) return;
     try {
       await api.put(`/seller-invoices/admin/${id}/clear`);
-      setSellerInvoices(sellerInvoices.map(inv => inv._id === id ? { ...inv, status: 'Cleared' } : inv));
+      setSellerInvoices(prev => prev.map(inv => inv._id === id ? { ...inv, status: 'Cleared' } : inv));
+      setFilteredSellerInvoices(prev => prev.map(inv => inv._id === id ? { ...inv, status: 'Cleared' } : inv));
+      if (selectedSellerInvoice?._id === id) {
+        setSelectedSellerInvoice(prev => (prev ? { ...prev, status: 'Cleared' } : prev));
+      }
+      toast.success('Payment confirmed');
     } catch (err) {
-      toast.error('Failed to clear invoice');
+      toast.error('Failed to confirm payment');
     }
   };
 
@@ -258,7 +263,7 @@ const Invoices = () => {
   const handlePreviewSellerInvoice = async (id) => {
     setPreviewingSellerInvoiceId(id);
     try {
-      const response = await api.get(`/seller-invoices/${id}/download`, { responseType: 'blob' });
+      const response = await api.get(`/seller-invoices/${id}/download`, { responseType: 'blob', skipCache: true });
       setSellerInvoicePreviewUrl(URL.createObjectURL(
         new Blob([response.data], { type: 'application/pdf' })
       ));
@@ -1441,16 +1446,23 @@ const Invoices = () => {
                           >
                             <Download size={15} />
                           </button>
-                          {inv.status !== 'Cleared' && (
-                            <button 
-                              onClick={() => handleClearInvoice(inv._id)}
-                              className="btn-primary"
-                              style={{ padding: '8px 10px', background: 'rgba(34, 197, 94, 0.1)', color: '#22c55e', border: 'none' }}
-                              title="Mark as Cleared"
-                            >
-                              <CheckCircle2 size={15} />
-                            </button>
-                          )}
+                          <button 
+                            type="button"
+                            onClick={() => inv.status !== 'Cleared' && handleClearInvoice(inv._id)}
+                            disabled={inv.status === 'Cleared'}
+                            className="btn-primary"
+                            style={{
+                              padding: '8px 10px',
+                              background: inv.status === 'Cleared' ? 'rgba(34, 197, 94, 0.12)' : 'rgba(239, 68, 68, 0.12)',
+                              color: inv.status === 'Cleared' ? '#22c55e' : '#ef4444',
+                              border: `1px solid ${inv.status === 'Cleared' ? 'rgba(34, 197, 94, 0.25)' : 'rgba(239, 68, 68, 0.25)'}`,
+                              cursor: inv.status === 'Cleared' ? 'default' : 'pointer',
+                              opacity: 1
+                            }}
+                            title={inv.status === 'Cleared' ? 'Payment Confirmed' : 'Payment Not Confirmed — Click to confirm payment'}
+                          >
+                            <CheckCircle2 size={15} />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -2464,24 +2476,24 @@ const Invoices = () => {
 
                     const handlePreviewDocument = async () => {
                       try {
+                        if (!docIsPdf) {
+                          await handlePreviewSellerInvoice(selectedSellerInvoice._id);
+                          return;
+                        }
                         let blobUrl = imgBlobUrl;
                         if (!blobUrl) {
                           blobUrl = await loadAuthenticatedImageById(
                             selectedSellerInvoice._id,
                             resolvedImageId,
-                            imgDoc.mimeType || imgDoc.fileType || (docIsPdf ? 'application/pdf' : 'image/jpeg')
+                            imgDoc.mimeType || imgDoc.fileType || 'application/pdf'
                           );
                         }
                         if (!blobUrl) {
                           toast.error('Failed to load preview');
                           return;
                         }
-                        if (docIsPdf) {
-                          const pdfBlob = await fetch(blobUrl).then(r => r.blob());
-                          setSellerInvoicePreviewUrl(URL.createObjectURL(new Blob([pdfBlob], { type: 'application/pdf' })));
-                        } else {
-                          setImageModalUrl(blobUrl);
-                        }
+                        const pdfBlob = await fetch(blobUrl).then(r => r.blob());
+                        setSellerInvoicePreviewUrl(URL.createObjectURL(new Blob([pdfBlob], { type: 'application/pdf' })));
                       } catch {
                         toast.error('Failed to open preview');
                       }
@@ -2602,12 +2614,13 @@ const Invoices = () => {
                             <button
                               type="button"
                               onClick={handlePreviewDocument}
+                              disabled={!docIsPdf && previewingSellerInvoiceId === selectedSellerInvoice._id}
                               className="btn-secondary"
                               style={{ padding: '4px 10px', fontSize: '11px', height: 'auto', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                               title="Preview file"
                             >
                               <Eye size={12} />
-                              <span>Preview</span>
+                              <span>{!docIsPdf && previewingSellerInvoiceId === selectedSellerInvoice._id ? 'Loading...' : 'Preview'}</span>
                             </button>
                             <button
                               type="button"

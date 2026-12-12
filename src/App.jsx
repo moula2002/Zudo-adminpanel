@@ -85,7 +85,8 @@ function App() {
                           <Route path="/admins" element={<Admins />} />
                           <Route path="/b2b-verification" element={<B2BVerification />} />
                           <Route path="/b2b-delivery-address-requests" element={<B2BDeliveryAddressRequests />} />
-                          <Route path="/payments" element={<Payments />} />
+                          {/* Hidden for now; Payments.jsx and backend data preserved for future use */}
+                          <Route path="/payments" element={<Navigate to="/" replace />} />
                           <Route path="/cash" element={<Cash />} />
                           <Route path="/locations" element={<Locations />} />
                           <Route path="/reviews" element={<Reviews />} />
