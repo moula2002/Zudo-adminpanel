@@ -1590,19 +1590,38 @@ const Orders = () => {
           </table>
           
           <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-top: 10px;">
-            ${(() => {
-        const qrCodeDoc = adminUpiQrUrl || '';
-        return qrCodeDoc ? `
+            <div style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap;">
+              ${(() => {
+        const adminQrHtml = adminUpiQrUrl ? `
                 <div style="display: flex; gap: 8px; align-items: center; border: 1px solid #e2e8f0; padding: 4px; border-radius: 6px;">
-                  <img src="${getImageUrl(qrCodeDoc)}" alt="QR" style="width: 50px; height: 50px; object-fit: contain; border-radius: 4px; background: #fff;" />
+                  <img src="${getImageUrl(adminUpiQrUrl)}" alt="Admin QR" style="width: 50px; height: 50px; object-fit: contain; border-radius: 4px; background: #fff;" />
                   <div style="display: flex; flex-direction: column;">
-                    <span style="font-size: 8px; font-weight: 700; color: #64748b; text-transform: uppercase;">Scan to Pay</span>
+                    <span style="font-size: 8px; font-weight: 700; color: #64748b; text-transform: uppercase;">Admin QR</span>
+                    <span style="font-size: 10px; font-weight: 700; color: #0f172a;">Scan to Pay</span>
                   </div>
                 </div>
               ` : `
-                <div style="font-size: 9px; color: #64748b; font-weight: 600; padding-bottom: 4px;">QR Code Not Available</div>
+                <div style="font-size: 9px; color: #64748b; font-weight: 600; padding-bottom: 4px;">Admin QR: Not Available</div>
               `;
+
+        const orderSeller = order.sellerId || (order.items && order.items[0] && order.items[0].seller && order.items[0].seller.sellerId);
+        const qrCodeDoc = orderSeller?.qrCodeDoc;
+        const qrOption = orderSeller?.qrOption;
+        const sellerQrHtml = qrCodeDoc ? `
+                <div style="display: flex; gap: 8px; align-items: center; border: 1px solid #e2e8f0; padding: 4px; border-radius: 6px;">
+                  <img src="${getImageUrl(qrCodeDoc)}" alt="Seller QR" style="width: 50px; height: 50px; object-fit: contain; border-radius: 4px; background: #fff;" />
+                  <div style="display: flex; flex-direction: column;">
+                    <span style="font-size: 8px; font-weight: 700; color: #64748b; text-transform: uppercase;">Seller QR</span>
+                    <span style="font-size: 10px; font-weight: 700; color: #0f172a;">${qrOption || 'N/A'}</span>
+                  </div>
+                </div>
+              ` : `
+                <div style="font-size: 9px; color: #64748b; font-weight: 600; padding-bottom: 4px;">Seller QR: Not Available</div>
+              `;
+
+        return `${adminQrHtml}${sellerQrHtml}`;
       })()}
+            </div>
             <div class="signatures" style="margin-top: 0; width: auto; flex: 1; display: flex; justify-content: flex-end; gap: 10px;">
               <div class="signature-box" style="margin-top: 0; min-width: 80px;">Security Verification</div>
               <div class="signature-box" style="margin-top: 0; min-width: 80px;">Logistics Handover</div>
@@ -3202,17 +3221,34 @@ const Orders = () => {
                     <QrCode size={12} /> Payment QR
                   </p>
                   {(() => {
-                    const qrCodeDoc = adminUpiQrUrl || '';
-                    return qrCodeDoc ? (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px', background: 'rgba(34, 197, 94, 0.05)', borderRadius: '12px', border: '1px solid rgba(34, 197, 94, 0.1)' }}>
-                        <img src={getImageUrl(qrCodeDoc)} alt="QR" style={{ width: '60px', height: '60px', borderRadius: '8px', border: '1px solid #e2e8f0', objectFit: 'contain', background: '#fff' }} />
-                        <div>
-                          <div style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 600 }}>Official Admin UPI QR</div>
-                          <div style={{ fontSize: '12px', color: 'var(--text-main)', fontWeight: 700 }}>Scan to Pay</div>
-                        </div>
+                    const orderSeller = order.sellerId || (order.items && order.items[0] && order.items[0].seller && order.items[0].seller.sellerId);
+                    const qrCodeDoc = orderSeller?.qrCodeDoc;
+                    const qrOption = orderSeller?.qrOption;
+                    return (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        {adminUpiQrUrl ? (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px', background: 'rgba(99, 102, 241, 0.05)', borderRadius: '12px', border: '1px solid rgba(99, 102, 241, 0.15)' }}>
+                            <img src={getImageUrl(adminUpiQrUrl)} alt="Admin QR" style={{ width: '60px', height: '60px', borderRadius: '8px', border: '1px solid #e2e8f0', objectFit: 'contain', background: '#fff' }} />
+                            <div>
+                              <div style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 600 }}>Admin UPI QR</div>
+                              <div style={{ fontSize: '12px', color: 'var(--text-main)', fontWeight: 700 }}>Scan to Pay</div>
+                            </div>
+                          </div>
+                        ) : (
+                          <div style={{ fontSize: '12px', color: 'var(--text-dim)' }}>Admin QR Code Not Available</div>
+                        )}
+                        {qrCodeDoc ? (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px', background: 'rgba(34, 197, 94, 0.05)', borderRadius: '12px', border: '1px solid rgba(34, 197, 94, 0.1)' }}>
+                            <img src={getImageUrl(qrCodeDoc)} alt="Seller QR" style={{ width: '60px', height: '60px', borderRadius: '8px', border: '1px solid #e2e8f0', objectFit: 'contain', background: '#fff' }} />
+                            <div>
+                              <div style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 600 }}>Seller QR Option</div>
+                              <div style={{ fontSize: '12px', color: 'var(--text-main)', fontWeight: 700 }}>{qrOption || 'N/A'}</div>
+                            </div>
+                          </div>
+                        ) : (
+                          <div style={{ fontSize: '12px', color: 'var(--text-dim)' }}>Seller QR Code Not Available</div>
+                        )}
                       </div>
-                    ) : (
-                      <div style={{ fontSize: '12px', color: 'var(--text-dim)' }}>QR Code Not Available</div>
                     );
                   })()}
                 </div>
