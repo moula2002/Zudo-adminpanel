@@ -61,6 +61,22 @@ const Reports = () => {
     });
   };
 
+  const getOrderSnbId = (order) =>
+    order?.orderRef ||
+    order?.invoiceNumber ||
+    (order?.orderNumber ? `SNB-${order.orderNumber}` : (order?._id ? `#${String(order._id).slice(-6).toUpperCase()}` : '-'));
+
+  const getOrderHsnCodes = (order) => {
+    const codes = [...new Set(
+      (order?.items || [])
+        .map(i => i?.hsn || i?.productId?.hsn || i?.product?.hsn)
+        .filter(Boolean)
+        .map(c => String(c).trim())
+        .filter(Boolean)
+    )];
+    return codes.length > 0 ? codes.join(', ') : 'N/A';
+  };
+
   const reportTypes = [
     {
       id: 'orders',
@@ -70,7 +86,7 @@ const Reports = () => {
       icon: ShoppingBag,
       color: '#6366f1',
       mapFn: (data) => data.map((order) => ({
-        'Order ID': order._id,
+        'Order ID': getOrderSnbId(order),
         'Company / Customer Name': order.userId?.businessName || order.userId?.companyName || order.shippingAddress?.companyName || order.shippingAddress?.businessName || order.userId?.name || 'Anonymous',
         'Customer Email': order.userId?.email || 'N/A',
         'Customer Phone': order.userId?.phone || order.shippingAddress?.phone || 'N/A',
@@ -83,6 +99,7 @@ const Reports = () => {
         'Discount Applied (INR)': order.discountAmount || 0,
         'Total Items': (order.items || []).reduce((sum, item) => sum + (item.quantity || 1), 0),
         'Items Detail': (order.items || []).map(i => `${i.name} (x${i.quantity})`).join(', '),
+        'HSN Code': getOrderHsnCodes(order),
         'Shipping Address': order.shippingAddress ? `${order.shippingAddress.address || ''}, ${order.shippingAddress.city || ''}, ${order.shippingAddress.state || ''} - ${order.shippingAddress.pincode || ''}`.trim() : 'N/A',
         'City Zone': order.locationId?.city || 'Global',
         'Driver Assigned': order.driverId?.name || 'Unassigned',
