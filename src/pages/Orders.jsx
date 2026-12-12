@@ -24,6 +24,19 @@ const Orders = () => {
   const [allDrivers, setAllDrivers] = useState([]);
   const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth <= 768);
   const [viewMode, setViewMode] = useState(() => (typeof window !== 'undefined' && window.innerWidth <= 768 ? 'cards' : 'table'));
+  const [adminUpiQrUrl, setAdminUpiQrUrl] = useState('');
+
+  const fetchAdminUpiQr = async () => {
+    try {
+      const { data } = await axios.get('/settings/upi_config', { skipCache: true });
+      const qrUrl = data?.value?.upiImageUrl || '';
+      setAdminUpiQrUrl(qrUrl);
+      return qrUrl;
+    } catch {
+      setAdminUpiQrUrl('');
+      return '';
+    }
+  };
 
   useEffect(() => {
     const handleResize = () => {
@@ -297,6 +310,7 @@ const Orders = () => {
     fetchDrivers(true);
     fetchCashStats(true);
     fetchCashCollectors(true);
+    fetchAdminUpiQr();
     fetchUsers();
     fetchProducts();
     fetchCategories();
@@ -447,6 +461,7 @@ const Orders = () => {
         fetchDrivers(true),
         fetchCashStats(true),
         fetchCashCollectors(true),
+        fetchAdminUpiQr(),
         fetchUsers(true),
         fetchProducts(true),
         fetchCategories(true)
@@ -1576,15 +1591,12 @@ const Orders = () => {
           
           <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-top: 10px;">
             ${(() => {
-        const orderSeller = order.sellerId || (order.items && order.items[0] && order.items[0].seller && order.items[0].seller.sellerId);
-        const qrCodeDoc = orderSeller?.qrCodeDoc;
-        const qrOption = orderSeller?.qrOption;
+        const qrCodeDoc = adminUpiQrUrl || '';
         return qrCodeDoc ? `
                 <div style="display: flex; gap: 8px; align-items: center; border: 1px solid #e2e8f0; padding: 4px; border-radius: 6px;">
                   <img src="${getImageUrl(qrCodeDoc)}" alt="QR" style="width: 50px; height: 50px; object-fit: contain; border-radius: 4px; background: #fff;" />
                   <div style="display: flex; flex-direction: column;">
                     <span style="font-size: 8px; font-weight: 700; color: #64748b; text-transform: uppercase;">Scan to Pay</span>
-                    <span style="font-size: 10px; font-weight: 700; color: #0f172a;">${qrOption || 'N/A'}</span>
                   </div>
                 </div>
               ` : `
@@ -3190,15 +3202,13 @@ const Orders = () => {
                     <QrCode size={12} /> Payment QR
                   </p>
                   {(() => {
-                    const orderSeller = order.sellerId || (order.items && order.items[0] && order.items[0].seller && order.items[0].seller.sellerId);
-                    const qrCodeDoc = orderSeller?.qrCodeDoc;
-                    const qrOption = orderSeller?.qrOption;
+                    const qrCodeDoc = adminUpiQrUrl || '';
                     return qrCodeDoc ? (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px', background: 'rgba(34, 197, 94, 0.05)', borderRadius: '12px', border: '1px solid rgba(34, 197, 94, 0.1)' }}>
                         <img src={getImageUrl(qrCodeDoc)} alt="QR" style={{ width: '60px', height: '60px', borderRadius: '8px', border: '1px solid #e2e8f0', objectFit: 'contain', background: '#fff' }} />
                         <div>
-                          <div style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 600 }}>Seller QR Option</div>
-                          <div style={{ fontSize: '12px', color: 'var(--text-main)', fontWeight: 700 }}>{qrOption || 'N/A'}</div>
+                          <div style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 600 }}>Official Admin UPI QR</div>
+                          <div style={{ fontSize: '12px', color: 'var(--text-main)', fontWeight: 700 }}>Scan to Pay</div>
                         </div>
                       </div>
                     ) : (

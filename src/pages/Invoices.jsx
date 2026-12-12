@@ -144,6 +144,19 @@ const Invoices = () => {
   const [sellerImageBlobs, setSellerImageBlobs] = useState({});
   const [sellerImageLoading, setSellerImageLoading] = useState({});
   const [imageModalUrl, setImageModalUrl] = useState('');
+  const [adminUpiQrUrl, setAdminUpiQrUrl] = useState('');
+
+  const fetchAdminUpiQr = async () => {
+    try {
+      const { data } = await api.get('/settings/upi_config', { skipCache: true });
+      const qrUrl = data?.value?.upiImageUrl || '';
+      setAdminUpiQrUrl(qrUrl);
+      return qrUrl;
+    } catch {
+      setAdminUpiQrUrl('');
+      return '';
+    }
+  };
 
   useEffect(() => {
     if (!sellerInvoicePreviewUrl) return undefined;
@@ -296,6 +309,10 @@ const Invoices = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchAdminUpiQr();
+  }, []);
 
   useEffect(() => {
     if (invoiceType === 'seller_generated') {
@@ -472,8 +489,9 @@ const Invoices = () => {
 
   const handleDirectBulkPrint = async (selectedOrders = filteredOrders) => {
     if (selectedOrders.length === 0) return;
+    const latestQrUrl = await fetchAdminUpiQr();
     if (iframeRef.current) {
-      const html = generatePrintHTML(selectedOrders);
+      const html = generatePrintHTML(selectedOrders, latestQrUrl);
       const doc = iframeRef.current.contentWindow.document;
       doc.open();
       doc.write(html);
@@ -494,6 +512,7 @@ const Invoices = () => {
   };
 
   const handlePreview = (selectedOrders = filteredOrders) => {
+    fetchAdminUpiQr();
     setPreviewOrders(selectedOrders);
     setShowPreview(true);
   };
@@ -558,7 +577,7 @@ const Invoices = () => {
     XLSX.writeFile(wb, `Invoices_Export_${new Date().toISOString().split('T')[0]}.xlsx`);
   };
 
-  const generatePrintHTML = (ordersList = previewOrders) => {
+  const generatePrintHTML = (ordersList = previewOrders, overrideUpiQrUrl = adminUpiQrUrl) => {
     let pagesHtml = '';
 
     const ordersToRender = collation === 'Collated' ? [{
@@ -736,14 +755,11 @@ const Invoices = () => {
             <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-top: 10px; width: 100%;">
               <div style="flex: 1; display: flex; align-items: flex-end; gap: 12px; padding-top: 5px;">
                 ${(() => {
-                  const orderSeller = order.sellerId || (order.items && order.items[0] && order.items[0].seller && order.items[0].seller.sellerId);
-                  const qrCodeDoc = orderSeller?.qrCodeDoc || order.qrCodeDoc;
-                  const qrOption = orderSeller?.qrOption || order.qrOption;
+                  const qrCodeDoc = overrideUpiQrUrl || '';
                   return qrCodeDoc ? `
                   <img src="${getImageUrl(qrCodeDoc)}" alt="QR" style="width: ${pageSize === 'A5' ? '60px' : '80px'}; height: ${pageSize === 'A5' ? '60px' : '80px'}; border: 1px solid #ccc; padding: 2px; border-radius: 6px; object-fit: contain; background: #fff;" />
                   <div style="font-size: ${pageSize === 'A5' ? '9px' : '11px'}; color: #111; font-weight: 700; display: flex; flex-direction: column; gap: 4px;">
                     <span style="color: #666; font-size: ${pageSize === 'A5' ? '7px' : '9px'}; text-transform: uppercase;">Scan to Pay</span>
-                    ${qrOption ? `<span>${qrOption}</span>` : ''}
                   </div>
                 ` : `<div style="font-size: ${pageSize === 'A5' ? '9px' : '11px'}; color: #666; font-weight: 600;">QR Code Not Available</div>`;
                 })()}
@@ -898,6 +914,7 @@ const Invoices = () => {
 
   const handleRefreshData = async () => {
     try {
+      await fetchAdminUpiQr();
       if (invoiceType === 'seller_generated') {
         await fetchSellerInvoices();
       } else {
