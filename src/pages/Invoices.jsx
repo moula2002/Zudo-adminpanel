@@ -528,10 +528,16 @@ const Invoices = () => {
         const customerName = primaryOrder?.userId?.businessName || primaryOrder?.userId?.companyName || primaryOrder?.shippingAddress?.name || primaryOrder?.userId?.name || 'Customer';
         const sellerName = inv.sellerName || inv.sellerId?.businessName || inv.sellerId?.storeName || inv.sellerId?.name || 'Seller';
 
-        const fmtDate = (val) => {
+        const fmtDate = (val, useUtc = false) => {
           if (!val) return '—';
           const d = new Date(val);
-          return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString();
+          if (Number.isNaN(d.getTime())) return '—';
+          return d.toLocaleDateString('en-IN', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            ...(useUtc ? { timeZone: 'UTC' } : {})
+          });
         };
 
         return {
@@ -540,8 +546,8 @@ const Invoices = () => {
           'Seller': sellerName,
           'Customer / Buyer': primaryOrder ? customerName : 'Manual Upload',
           'Upload Date': fmtDate(inv.createdAt),
-          'Start Date': fmtDate(inv.startDate),
-          'End Date': fmtDate(inv.endDate),
+          'Start Date': fmtDate(inv.startDate, true),
+          'End Date': fmtDate(inv.endDate, true),
           'Order ID': primaryOrder ? orderIdVal : '—',
           'Amount': `₹${inv.totalAmount || 0}`,
           'Invoice Type': inv.serialNumber && !primaryOrder ? 'Manual Seller Invoice' : 'Seller Generated Invoice',
@@ -1374,14 +1380,20 @@ const Invoices = () => {
                     ? `#${String(inv.orderNumber).padStart(5, '0')}`
                     : (primaryOrder?.orderNumber ? `#${String(primaryOrder.orderNumber).padStart(5, '0')}` : (inv.invoiceNumber ? `#${inv.invoiceNumber}` : '—'));
                   const imageCount = inv.detailedImages?.length || inv.images?.length || inv.imageCount || (inv.hasInvoiceImage ? 1 : 0);
-                  const formatAdminDate = (val) => {
+                  const formatAdminDate = (val, useUtc = false) => {
                     if (!val) return '—';
                     const d = new Date(val);
-                    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString();
+                    if (Number.isNaN(d.getTime())) return '—';
+                    return d.toLocaleDateString('en-IN', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      year: 'numeric',
+                      ...(useUtc ? { timeZone: 'UTC' } : {})
+                    });
                   };
                   const periodDisplay = (!inv.startDate && !inv.endDate)
                     ? '—'
-                    : `${formatAdminDate(inv.startDate)} - ${formatAdminDate(inv.endDate)}`;
+                    : `${formatAdminDate(inv.startDate, true)} - ${formatAdminDate(inv.endDate, true)}`;
 
                   return (
                     <tr key={inv._id} style={{ borderBottom: '1px solid var(--glass-border)' }} className="table-row-hover hover-row">
@@ -2443,7 +2455,7 @@ const Invoices = () => {
               <div style={{ padding: '16px', background: 'rgba(255,255,255,0.03)', borderRadius: '16px', border: '1px solid var(--border-color)' }}>
                 <span style={{ fontSize: '11px', color: 'var(--text-dim)', display: 'block', textTransform: 'uppercase', fontWeight: 700 }}>Dates & Reference</span>
                 <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-main)', marginTop: '4px' }}>
-                  Start: {selectedSellerInvoice.startDate ? new Date(selectedSellerInvoice.startDate).toLocaleDateString() : '—'} | End: {selectedSellerInvoice.endDate ? new Date(selectedSellerInvoice.endDate).toLocaleDateString() : '—'}
+                  Start: {selectedSellerInvoice.startDate ? new Date(selectedSellerInvoice.startDate).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }) : '—'} | End: {selectedSellerInvoice.endDate ? new Date(selectedSellerInvoice.endDate).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }) : '—'}
                 </div>
                 <div style={{ fontSize: '12px', color: 'var(--text-dim)', marginTop: '2px' }}>
                   Uploaded: {selectedSellerInvoice.createdAt ? new Date(selectedSellerInvoice.createdAt).toLocaleString() : '—'}
