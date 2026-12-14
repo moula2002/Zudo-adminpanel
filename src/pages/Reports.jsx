@@ -131,7 +131,7 @@ const Reports = () => {
           'SGST (INR)': gst.sgst,
           'CGST (INR)': gst.cgst,
           'Total GST (INR)': gst.totalGst,
-          'Customer GST Number': order.userId?.gstNumber || order.shippingAddress?.gstNumber || order.gstNumber || 'N/A',
+          'Customer GST Number': order.userId?.gstNumber || order._resolvedCustomerGst || order.shippingAddress?.gstNumber || order.gstNumber || 'N/A',
           'Total Items': (order.items || []).reduce((sum, item) => sum + (item.quantity || 1), 0),
           'Items Detail': (order.items || []).map(i => `${i.name} (x${i.quantity})`).join(', '),
           'HSN Code': getOrderHsnCodes(order),
@@ -322,6 +322,35 @@ const Reports = () => {
     }
   ];
 
+  const enrichOrdersWithUserGst = async (ordersList) => {
+    if (!Array.isArray(ordersList) || ordersList.length === 0) return ordersList;
+    const needsLookup = ordersList.some(o => !o?.userId?.gstNumber && !o?.shippingAddress?.gstNumber && !o?.gstNumber);
+    if (!needsLookup) return ordersList;
+
+    try {
+      const { data: usersList } = await api.get('/auth/users');
+      if (!Array.isArray(usersList)) return ordersList;
+      const gstById = {};
+      const gstByPhone = {};
+      const gstByEmail = {};
+      usersList.forEach(u => {
+        if (!u?.gstNumber) return;
+        if (u._id) gstById[String(u._id)] = u.gstNumber;
+        if (u.phone) gstByPhone[String(u.phone).trim()] = u.gstNumber;
+        if (u.email) gstByEmail[String(u.email).trim().toLowerCase()] = u.gstNumber;
+      });
+      return ordersList.map(o => {
+        const uid = o?.userId?._id ? String(o.userId._id) : (typeof o?.userId === 'string' ? o.userId : '');
+        const phone = String(o?.userId?.phone || o?.shippingAddress?.phone || '').trim();
+        const email = String(o?.userId?.email || '').trim().toLowerCase();
+        const resolved = o?.userId?.gstNumber || gstById[uid] || gstByPhone[phone] || gstByEmail[email] || '';
+        return resolved ? { ...o, _resolvedCustomerGst: resolved } : o;
+      });
+    } catch {
+      return ordersList;
+    }
+  };
+
   const handleExportSingle = async (report) => {
     setLoading(true);
     setActiveReport(report.id);
@@ -369,7 +398,8 @@ const Reports = () => {
         });
       } else {
         const { data } = await api.get(endpoint);
-        finalData = report.mapFn(data);
+        const preparedData = report.id === 'orders' ? await enrichOrdersWithUserGst(data) : data;
+        finalData = report.mapFn(preparedData);
         if (report.id === 'orders') finalData = filterByDate(finalData, 'Date Placed');
         if (report.id === 'cash') finalData = filterByDate(finalData, 'Timestamp Record');
         if (report.id === 'reviews') finalData = filterByDate(finalData, 'Date Received');
@@ -450,7 +480,8 @@ const Reports = () => {
           });
         } else {
           const { data } = await api.get(report.endpoint);
-          finalData = report.mapFn(data);
+          const preparedData = report.id === 'orders' ? await enrichOrdersWithUserGst(data) : data;
+          finalData = report.mapFn(preparedData);
           if (report.id === 'orders') finalData = filterByDate(finalData, 'Date Placed');
           if (report.id === 'cash') finalData = filterByDate(finalData, 'Timestamp Record');
           if (report.id === 'reviews') finalData = filterByDate(finalData, 'Date Received');
