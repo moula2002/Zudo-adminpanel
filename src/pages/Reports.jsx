@@ -118,8 +118,8 @@ const Reports = () => {
         const gst = getOrderGstBreakdown(order);
         return {
           'Date Placed': new Date(order.createdAt).toLocaleString(),
-          'Order ID': getOrderSnbId(order),
-          'Company / Customer Name': order.userId?.businessName || order.userId?.companyName || order.shippingAddress?.companyName || order.shippingAddress?.businessName || order.userId?.name || 'Anonymous',
+          'Invoice No': getOrderSnbId(order),
+          'Customer': order.userId?.businessName || order.userId?.companyName || order.shippingAddress?.companyName || order.shippingAddress?.businessName || order.userId?.name || 'Anonymous',
           'Customer Email': order.userId?.email || 'N/A',
           'Customer Phone': order.userId?.phone || order.shippingAddress?.phone || 'N/A',
           'Customer Segment': order.userId?.role?.toUpperCase() || 'B2C',
