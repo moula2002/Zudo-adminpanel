@@ -138,8 +138,7 @@ const Reports = () => {
           'Shipping Address': order.shippingAddress ? `${order.shippingAddress.address || ''}, ${order.shippingAddress.city || ''}, ${order.shippingAddress.state || ''} - ${order.shippingAddress.pincode || ''}`.trim() : 'N/A',
           'City Zone': order.locationId?.city || 'Global',
           'Driver Assigned': order.driverId?.name || 'Unassigned',
-          'Delivery Status': order.deliveryStatus || 'N/A',
-          'Admin Notes': order.adminNotes || 'N/A',
+          'Delivery Status': order.deliveryStatus || (order.deliveredAt ? 'Delivered' : order.orderStatus) || 'Pending',
           'Date Placed': new Date(order.createdAt).toLocaleString(),
           'Last Updated': new Date(order.updatedAt).toLocaleString()
         };
