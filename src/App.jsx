@@ -42,6 +42,7 @@ const Dashboard = lazyWithRetry(() => import('./pages/Dashboard'));
 const Products = lazyWithRetry(() => import('./pages/Products'));
 const Categories = lazyWithRetry(() => import('./pages/Categories'));
 const Drivers = lazyWithRetry(() => import('./pages/Drivers'));
+const Attendance = lazyWithRetry(() => import('./pages/Attendance'));
 const Admins = lazyWithRetry(() => import('./pages/Admins'));
 const B2BVerification = lazyWithRetry(() => import('./pages/B2BVerification'));
 const B2BDeliveryAddressRequests = lazyWithRetry(() => import('./pages/B2BDeliveryAddressRequests'));
@@ -108,6 +109,7 @@ function App() {
                           <Route path="/commissions" element={<Commissions />} />
                           <Route path="/sales" element={<Sales />} />
                           <Route path="/drivers" element={<Drivers />} />
+                          <Route path="/attendance" element={<Attendance />} />
                           <Route path="/sellers" element={<Sellers />} />
                           <Route path="/sellers/history" element={<Sellers />} />
                           <Route path="/sellers/:sellerId/history" element={<Sellers />} />
