@@ -134,6 +134,80 @@ const Orders = () => {
   const [assigning, setAssigning] = useState(false);
   const [activeTab, setActiveTab] = useState('All');
   const statusTabsRef = React.useRef(null);
+  const tableScrollRef = React.useRef(null);
+  const floatingScrollRef = React.useRef(null);
+  const isSyncingScrollRef = React.useRef(false);
+  const [floatingBarState, setFloatingBarState] = useState({
+    visible: false,
+    left: 0,
+    width: 0,
+    scrollWidth: 0
+  });
+
+  const updateFloatingScrollbar = React.useCallback(() => {
+    const el = tableScrollRef.current;
+    if (!el || isMobile || viewMode !== 'table') {
+      setFloatingBarState(prev => (prev.visible ? { ...prev, visible: false } : prev));
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    const hasOverflow = el.scrollWidth > el.clientWidth + 2;
+    const isTableInView = rect.top < window.innerHeight - 40 && rect.bottom > window.innerHeight - 4;
+    const nextVisible = hasOverflow && isTableInView;
+
+    setFloatingBarState({
+      visible: nextVisible,
+      left: rect.left,
+      width: rect.width,
+      scrollWidth: el.scrollWidth
+    });
+
+    if (nextVisible && floatingScrollRef.current && floatingScrollRef.current.scrollLeft !== el.scrollLeft) {
+      floatingScrollRef.current.scrollLeft = el.scrollLeft;
+    }
+  }, [isMobile, viewMode]);
+
+  useEffect(() => {
+    updateFloatingScrollbar();
+    const rafId = requestAnimationFrame(updateFloatingScrollbar);
+    document.addEventListener('scroll', updateFloatingScrollbar, { passive: true, capture: true });
+    window.addEventListener('resize', updateFloatingScrollbar);
+
+    let resizeObserver = null;
+    if (typeof ResizeObserver !== 'undefined' && tableScrollRef.current) {
+      resizeObserver = new ResizeObserver(updateFloatingScrollbar);
+      resizeObserver.observe(tableScrollRef.current);
+    }
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      document.removeEventListener('scroll', updateFloatingScrollbar, true);
+      window.removeEventListener('resize', updateFloatingScrollbar);
+      if (resizeObserver) resizeObserver.disconnect();
+    };
+  }, [updateFloatingScrollbar, orders, activeTab, viewMode, isMobile]);
+
+  const handleTableScroll = () => {
+    if (isSyncingScrollRef.current) return;
+    if (tableScrollRef.current && floatingScrollRef.current) {
+      isSyncingScrollRef.current = true;
+      floatingScrollRef.current.scrollLeft = tableScrollRef.current.scrollLeft;
+      requestAnimationFrame(() => {
+        isSyncingScrollRef.current = false;
+      });
+    }
+  };
+
+  const handleFloatingScroll = () => {
+    if (isSyncingScrollRef.current) return;
+    if (tableScrollRef.current && floatingScrollRef.current) {
+      isSyncingScrollRef.current = true;
+      tableScrollRef.current.scrollLeft = floatingScrollRef.current.scrollLeft;
+      requestAnimationFrame(() => {
+        isSyncingScrollRef.current = false;
+      });
+    }
+  };
 
   useEffect(() => {
     if (statusTabsRef.current) {
@@ -2394,7 +2468,12 @@ const Orders = () => {
               <h3 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-dim)' }}>No orders match the selected criteria</h3>
             </div>
           ) : (
-            <div style={{ overflowX: 'auto', maxWidth: '100%', WebkitOverflowScrolling: 'touch' }} className="custom-scrollbar">
+            <div
+              ref={tableScrollRef}
+              onScroll={handleTableScroll}
+              style={{ overflowX: 'auto', maxWidth: '100%', WebkitOverflowScrolling: 'touch' }}
+              className="custom-scrollbar"
+            >
               <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '1180px' }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--glass-border)', background: 'var(--card-bg)' }}>
@@ -2942,6 +3021,31 @@ const Orders = () => {
                   })}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {/* Desktop Floating Horizontal Scrollbar Line */}
+          {floatingBarState.visible && (
+            <div
+              ref={floatingScrollRef}
+              onScroll={handleFloatingScroll}
+              className="custom-scrollbar"
+              style={{
+                position: 'fixed',
+                bottom: '4px',
+                left: `${floatingBarState.left}px`,
+                width: `${floatingBarState.width}px`,
+                zIndex: 40,
+                overflowX: 'auto',
+                overflowY: 'hidden',
+                height: '12px',
+                borderRadius: '999px',
+                background: 'rgba(255, 255, 255, 0.85)',
+                backdropFilter: 'blur(6px)',
+                boxShadow: '0 2px 10px rgba(0, 0, 0, 0.08)'
+              }}
+            >
+              <div style={{ width: `${floatingBarState.scrollWidth}px`, height: '1px' }} />
             </div>
           )}
         </div>
