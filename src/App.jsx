@@ -3,36 +3,69 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { ThemeProvider } from './context/ThemeContext';
 import { SocketProvider } from './context/SocketContext';
 
-const Login = lazy(() => import('./pages/Login'));
-const DashboardLayout = lazy(() => import('./components/DashboardLayout'));
-const Dashboard = lazy(() => import('./pages/Dashboard'));
-const Products = lazy(() => import('./pages/Products'));
-const Categories = lazy(() => import('./pages/Categories'));
-const Drivers = lazy(() => import('./pages/Drivers'));
-const Admins = lazy(() => import('./pages/Admins'));
-const B2BVerification = lazy(() => import('./pages/B2BVerification'));
-const B2BDeliveryAddressRequests = lazy(() => import('./pages/B2BDeliveryAddressRequests'));
-const Users = lazy(() => import('./pages/Users'));
-const Orders = lazy(() => import('./pages/Orders'));
-const Pickups = lazy(() => import('./pages/Pickups'));
-const Reviews = lazy(() => import('./pages/Reviews'));
-const Deliveries = lazy(() => import('./pages/Deliveries'));
-const Sellers = lazy(() => import('./pages/Sellers'));
-const Payments = lazy(() => import('./pages/Payments'));
-const SubCategories = lazy(() => import('./pages/SubCategories'));
-const AddProduct = lazy(() => import('./pages/AddProduct'));
-const EditProduct = lazy(() => import('./pages/EditProduct'));
-const Cash = lazy(() => import('./pages/Cash'));
-const Locations = lazy(() => import('./pages/Locations'));
-const Notifications = lazy(() => import('./pages/Notifications'));
-const PopupAds = lazy(() => import('./pages/PopupAds'));
-const Banners = lazy(() => import('./pages/Banners'));
-const Profile = lazy(() => import('./pages/Profile'));
-const Sales = lazy(() => import('./pages/Sales'));
-const Commissions = lazy(() => import('./pages/Commissions'));
-const Reports = lazy(() => import('./pages/Reports'));
-const Invoices = lazy(() => import('./pages/Invoices'));
-const Settings = lazy(() => import('./pages/Settings'));
+const RELOAD_STORAGE_KEY = 'zudo_chunk_reload_at';
+
+const triggerChunkReload = () => {
+  try {
+    const lastReload = Number(sessionStorage.getItem(RELOAD_STORAGE_KEY) || 0);
+    if (Date.now() - lastReload > 10000) {
+      sessionStorage.setItem(RELOAD_STORAGE_KEY, String(Date.now()));
+      window.location.reload();
+      return true;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return false;
+};
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault();
+    triggerChunkReload();
+  });
+}
+
+const lazyWithRetry = (importer) =>
+  lazy(() =>
+    importer().catch((err) => {
+      if (triggerChunkReload()) {
+        return new Promise(() => {});
+      }
+      throw err;
+    })
+  );
+
+const Login = lazyWithRetry(() => import('./pages/Login'));
+const DashboardLayout = lazyWithRetry(() => import('./components/DashboardLayout'));
+const Dashboard = lazyWithRetry(() => import('./pages/Dashboard'));
+const Products = lazyWithRetry(() => import('./pages/Products'));
+const Categories = lazyWithRetry(() => import('./pages/Categories'));
+const Drivers = lazyWithRetry(() => import('./pages/Drivers'));
+const Admins = lazyWithRetry(() => import('./pages/Admins'));
+const B2BVerification = lazyWithRetry(() => import('./pages/B2BVerification'));
+const B2BDeliveryAddressRequests = lazyWithRetry(() => import('./pages/B2BDeliveryAddressRequests'));
+const Users = lazyWithRetry(() => import('./pages/Users'));
+const Orders = lazyWithRetry(() => import('./pages/Orders'));
+const Pickups = lazyWithRetry(() => import('./pages/Pickups'));
+const Reviews = lazyWithRetry(() => import('./pages/Reviews'));
+const Deliveries = lazyWithRetry(() => import('./pages/Deliveries'));
+const Sellers = lazyWithRetry(() => import('./pages/Sellers'));
+const Payments = lazyWithRetry(() => import('./pages/Payments'));
+const SubCategories = lazyWithRetry(() => import('./pages/SubCategories'));
+const AddProduct = lazyWithRetry(() => import('./pages/AddProduct'));
+const EditProduct = lazyWithRetry(() => import('./pages/EditProduct'));
+const Cash = lazyWithRetry(() => import('./pages/Cash'));
+const Locations = lazyWithRetry(() => import('./pages/Locations'));
+const Notifications = lazyWithRetry(() => import('./pages/Notifications'));
+const PopupAds = lazyWithRetry(() => import('./pages/PopupAds'));
+const Banners = lazyWithRetry(() => import('./pages/Banners'));
+const Profile = lazyWithRetry(() => import('./pages/Profile'));
+const Sales = lazyWithRetry(() => import('./pages/Sales'));
+const Commissions = lazyWithRetry(() => import('./pages/Commissions'));
+const Reports = lazyWithRetry(() => import('./pages/Reports'));
+const Invoices = lazyWithRetry(() => import('./pages/Invoices'));
+const Settings = lazyWithRetry(() => import('./pages/Settings'));
 
 const ProtectedRoute = ({ children }) => {
   const token = localStorage.getItem('zudo_admin_token');
