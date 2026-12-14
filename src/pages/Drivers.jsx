@@ -34,8 +34,6 @@ const Drivers = () => {
   const [driverLocation, setDriverLocation] = useState(null);
   const [loadingLocation, setLoadingLocation] = useState(false);
   const [locationError, setLocationError] = useState(null);
-  const [attendance, setAttendance] = useState([]);
-  const [loadingAttendance, setLoadingAttendance] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [updatingPassword, setUpdatingPassword] = useState(false);
 
@@ -290,25 +288,11 @@ const Drivers = () => {
     }
   };
 
-  const fetchDriverAttendance = async (driverId) => {
-    setLoadingAttendance(true);
-    try {
-      const { data } = await api.get(`/drivers/${driverId}/attendance`);
-      setAttendance(data);
-    } catch (err) {
-      console.error('Failed to fetch attendance history', err);
-      setAttendance([]);
-    } finally {
-      setLoadingAttendance(false);
-    }
-  };
-
   const fetchDriverHistory = async (driver) => {
     setSelectedDriver(driver);
     setShowHistory(true);
     setLoadingHistory(true);
     fetchDriverLocation(driver._id);
-    fetchDriverAttendance(driver._id);
     try {
       const { data } = await api.get(`/orders/admin/all`);
       const driverOrders = data.filter(order => order.driverId?._id === driver._id);
@@ -894,87 +878,6 @@ const Drivers = () => {
                     </p>
                   </div>
                 )}
-
-                {/* Attendance Registry HUD */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '16px' }}>
-                  <h4 style={{ fontSize: '15px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-main)' }}>
-                    <CheckCircle2 size={16} style={{ color: '#22c55e' }} />
-                    Attendance Registry (Last 7 Days)
-                  </h4>
-                  {loadingAttendance ? (
-                    <div style={{ padding: '20px', textAlign: 'center', background: 'var(--card-bg)', borderRadius: '16px', border: '1px solid var(--glass-border)' }}>
-                      <Loader2 className="animate-spin" style={{ margin: '0 auto', color: '#6366f1' }} size={20} />
-                    </div>
-                  ) : attendance.length === 0 ? (
-                    <div style={{ padding: '16px', textAlign: 'center', color: 'var(--text-dim)', fontSize: '12px', background: 'var(--card-bg)', borderRadius: '16px', border: '1px solid var(--glass-border)' }}>
-                      No attendance registry records available.
-                    </div>
-                  ) : (
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '8px' }}>
-                      {attendance.map((day, idx) => {
-                        const dateObj = new Date(day.date);
-                        const isPresent = day.status === 'Present';
-                        const isWorking = day.deliveriesCompleted > 0 && day.deliveriesCompleted < 5;
-
-                        return (
-                          <div
-                            key={idx}
-                            style={{
-                              display: 'flex',
-                              flexDirection: 'column',
-                              alignItems: 'center',
-                              padding: '10px 4px',
-                              background: 'var(--card-bg)',
-                              border: `1px solid ${isPresent ? 'rgba(34, 197, 94, 0.3)' : isWorking ? 'rgba(234, 179, 8, 0.3)' : 'var(--glass-border)'}`,
-                              borderRadius: '12px',
-                              textAlign: 'center',
-                              boxShadow: isPresent ? '0 0 10px rgba(34, 197, 94, 0.05)' : 'none'
-                            }}
-                          >
-                            <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>
-                              {dateObj.toLocaleDateString('en-US', { weekday: 'short' })}
-                            </span>
-                            <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-main)', marginTop: '2px' }}>
-                              {dateObj.toLocaleDateString('en-US', { day: 'numeric' })}
-                            </span>
-
-                            <div
-                              style={{
-                                width: '28px',
-                                height: '28px',
-                                borderRadius: '50%',
-                                background: isPresent ? 'rgba(34, 197, 94, 0.15)' : isWorking ? 'rgba(234, 179, 8, 0.15)' : 'rgba(255,255,255,0.02)',
-                                border: `1.5px solid ${isPresent ? '#22c55e' : isWorking ? '#eab308' : 'var(--glass-border)'}`,
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                marginTop: '8px',
-                                fontSize: '10px',
-                                fontWeight: 800,
-                                color: isPresent ? '#22c55e' : isWorking ? '#eab308' : 'var(--text-dim)'
-                              }}
-                              title={`${day.deliveriesCompleted} deliveries completed`}
-                            >
-                              {day.deliveriesCompleted}
-                            </div>
-
-                            <span
-                              style={{
-                                fontSize: '8px',
-                                fontWeight: 800,
-                                color: isPresent ? '#22c55e' : isWorking ? '#eab308' : 'var(--text-dim)',
-                                textTransform: 'uppercase',
-                                marginTop: '6px'
-                              }}
-                            >
-                              {isPresent ? 'Present' : isWorking ? 'Half-Day' : 'Off'}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
               </div>
 
               {/* Right Column: Delivery History */}
