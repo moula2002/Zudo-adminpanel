@@ -632,7 +632,11 @@ const Invoices = () => {
         grandTotal += itemTotal;
 
         const hsnCode = item.hsn || item.productId?.hsn || item.product?.hsn || '25010090';
-        const unitLabel = item.unit || item.productId?.unit || 'Pack';
+        const rawUnitSize = item.productUnitSize ?? item.unitSize ?? item.productId?.unitSize ?? item.productId?.productUnitSize;
+        const rawMeasurement = item.measurementUnit || item.productId?.measurementUnit || '';
+        const unitLabel = (rawUnitSize !== undefined && rawUnitSize !== null && rawUnitSize !== '')
+          ? `${rawUnitSize}${rawMeasurement ? ` ${String(rawMeasurement).toUpperCase()}` : ''}`
+          : (item.variantSize && item.variantSize !== 'Standard' ? item.variantSize : '—');
 
         return `
           <tr class="item-row">
@@ -734,7 +738,7 @@ const Invoices = () => {
                   <th style="width: 4%;">SNo.</th>
                   <th style="width: 32%;">Item(s)</th>
                   <th style="width: 8%; text-align: right;">Quantity</th>
-                  <th style="width: 8%;">Units</th>
+                  <th style="width: 8%;">Unit Size</th>
                   <th style="width: 8%; text-align: right;">Rate(Rs.)</th>
                   <th style="width: 10%; text-align: right;">Taxable Value(Rs.)</th>
                   <th style="width: 10%; text-align: right;">SGST/UTGST(Rs.)</th>
@@ -1007,7 +1011,11 @@ const Invoices = () => {
       grandTotal += itemTotal;
 
       const hsnCode = item.hsn || item.productId?.hsn || item.product?.hsn || '25010090';
-      const unitLabel = item.unit || item.productId?.unit || 'Pack';
+      const rawUnitSize = item.productUnitSize ?? item.unitSize ?? item.productId?.unitSize ?? item.productId?.productUnitSize;
+      const rawMeasurement = item.measurementUnit || item.productId?.measurementUnit || '';
+      const unitLabel = (rawUnitSize !== undefined && rawUnitSize !== null && rawUnitSize !== '')
+        ? `${rawUnitSize}${rawMeasurement ? ` ${String(rawMeasurement).toUpperCase()}` : ''}`
+        : (item.variantSize && item.variantSize !== 'Standard' ? item.variantSize : '—');
 
       return {
         index: i + 1,
@@ -2111,7 +2119,7 @@ const Invoices = () => {
                           <td style={{ padding: '10px 12px', fontSize: '12px', color: 'var(--text-dim)' }}>{it.index}</td>
                           <td style={{ padding: '10px 12px' }}>
                             <div style={{ fontWeight: 700, fontSize: '12.5px', color: 'var(--text-main)' }}>{it.name}</div>
-                            <div style={{ fontSize: '10.5px', color: 'var(--text-dim)' }}>HSN: {it.hsn} • Unit: {it.unit}</div>
+                            <div style={{ fontSize: '10.5px', color: 'var(--text-dim)' }}>HSN: {it.hsn} • Unit Size: {it.unit}</div>
                           </td>
                           <td style={{ padding: '10px 12px', fontSize: '12.5px', fontWeight: 700, textAlign: 'right', color: 'var(--text-main)' }}>{it.qty}</td>
                           <td style={{ padding: '10px 12px', fontSize: '12.5px', textAlign: 'right', color: 'var(--text-dim)' }}>₹{it.rate.toFixed(2)}</td>
