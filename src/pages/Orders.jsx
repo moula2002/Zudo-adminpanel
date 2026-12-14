@@ -515,10 +515,7 @@ const Orders = () => {
     try {
       const config = skipCache ? { skipCache: true, headers: { 'Cache-Control': 'no-cache' } } : {};
       const { data } = await axios.get('/orders/admin/all', config);
-      const regularOrders = (Array.isArray(data) ? data : []).filter(
-        o => !o.placedBySalesAssociate && !o.salesAssociateId
-      );
-      setOrders(regularOrders);
+      setOrders(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error('Error fetching orders:', error);
     } finally {
@@ -2561,6 +2558,11 @@ const Orders = () => {
                             <span style={{ fontWeight: 700, fontSize: '13px', color: 'var(--text-main)' }}>
                               {getOrderCompanyName(order)}
                             </span>
+                            {order.salesAssociateName && (
+                              <span style={{ fontSize: '11px', color: 'var(--text-dim)' }}>
+                                Salesperson: {order.salesAssociateName}
+                              </span>
+                            )}
                             <span style={{ fontSize: '11px', color: 'var(--text-dim)', display: 'flex', alignItems: 'center', gap: '4px' }}>
                               <Phone size={11} /> {order.shippingAddress?.phone}
                             </span>
@@ -5619,7 +5621,7 @@ const Orders = () => {
                         color: '#10b981',
                         border: '1px solid rgba(16, 185, 129, 0.3)'
                       }}>
-                        Sales Order
+                        {viewingOrder.salesAssociateName ? 'Sales Order · ' + viewingOrder.salesAssociateName : 'Sales Order'}
                       </span>
                     )}
                     {(() => {
