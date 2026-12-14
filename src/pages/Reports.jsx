@@ -134,7 +134,7 @@ const Reports = () => {
           'Total GST (INR)': gst.totalGst,
           'Customer GST Number': String(order.userId?.gstNumber || order._resolvedCustomerGst || order.shippingAddress?.gstNumber || order.gstNumber || '').trim(),
           'Total Items': (order.items || []).reduce((sum, item) => sum + (item.quantity || 1), 0),
-          'Items Detail': (order.items || []).map(i => `${i.name} (x${i.quantity})`).join(', '),
+          'Items Details': formatOrderItemsDetails(order),
           'HSN Code': getOrderHsnCodes(order),
           'Shipping Address': order.shippingAddress ? `${order.shippingAddress.address || ''}, ${order.shippingAddress.city || ''}, ${order.shippingAddress.state || ''} - ${order.shippingAddress.pincode || ''}`.trim() : 'N/A',
           'City Zone': order.locationId?.city || 'Global',
@@ -321,6 +321,39 @@ const Reports = () => {
     }
   ];
 
+  const formatOrderItemsDetails = (order) => {
+    const items = Array.isArray(order?.items) ? order.items : [];
+    if (items.length === 0) return 'N/A';
+    return items.map((item, idx) => {
+      const qty = Number(item?.quantity || 1);
+      const price = Number(item?.price || 0);
+      const lineTotal = price * qty;
+      const rawUnitSize = item?.productUnitSize ?? item?.unitSize ?? item?.productId?.unitSize ?? item?.productId?.productUnitSize;
+      const rawMeasurement = item?.measurementUnit || item?.productId?.measurementUnit || '';
+      const unitLabel = (rawUnitSize !== undefined && rawUnitSize !== null && rawUnitSize !== '')
+        ? `${rawUnitSize}${rawMeasurement ? ` ${String(rawMeasurement).toUpperCase()}` : ''}`
+        : (item?.unit || item?.productId?.unit || '');
+      const nameWithUnit = unitLabel && !String(item?.name || '').toLowerCase().includes(String(unitLabel).toLowerCase())
+        ? `${item?.name || 'Item'} (${unitLabel})`
+        : (item?.name || 'Item');
+      return `${idx + 1}. ${nameWithUnit} | Qty: ${qty} | Rate: ₹${price.toFixed(2)} | Total: ₹${lineTotal.toFixed(2)}`;
+    }).join('\n');
+  };
+
+  const applySheetColumnWidths = (ws, rows) => {
+    if (!Array.isArray(rows) || rows.length === 0) return;
+    const headers = Object.keys(rows[0]);
+    ws['!cols'] = headers.map((header) => {
+      let maxLen = header.length;
+      rows.forEach((row) => {
+        const val = row[header] === undefined || row[header] === null ? '' : String(row[header]);
+        const longestLine = val.split('\n').reduce((m, line) => Math.max(m, line.length), 0);
+        if (longestLine > maxLen) maxLen = longestLine;
+      });
+      return { wch: Math.min(Math.max(maxLen + 3, 12), 58) };
+    });
+  };
+
   const enrichOrdersWithUserGst = async (ordersList) => {
     if (!Array.isArray(ordersList) || ordersList.length === 0) return ordersList;
     const needsLookup = ordersList.some(o => !o?.userId?.gstNumber && !o?.shippingAddress?.gstNumber && !o?.gstNumber);
@@ -403,6 +436,7 @@ const Reports = () => {
 
       setStatusMsg(`Compiling spreadsheet grid...`);
       const ws = XLSX.utils.json_to_sheet(finalData);
+      applySheetColumnWidths(ws, finalData);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, report.title.substring(0, 31));
 
@@ -492,6 +526,7 @@ const Reports = () => {
         }
 
         const ws = XLSX.utils.json_to_sheet(finalData);
+        applySheetColumnWidths(ws, finalData);
         XLSX.utils.book_append_sheet(wb, ws, report.title.substring(0, 31));
       }
 
