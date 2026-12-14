@@ -7,3 +7,10 @@ export function canReviewB2BDeliveryAddresses(admin) {
     Boolean(admin.permissions?.includes('manage_b2b_verification'))
   );
 }
+
+export function attendanceRoles(admin) {
+  const roles = ['driver', 'cash_collector'];
+  if (roles.includes(admin.role)) return [];
+  if (['super_admin', 'superadmin', 'manager'].includes(admin.role)) return roles;
+  return roles.filter(role => admin.permissions?.includes(role === 'driver' ? 'manage_drivers' : 'manage_cash'));
+}

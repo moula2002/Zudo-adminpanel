@@ -25,6 +25,7 @@ import {
   User,
   ChevronDown,
   CheckCircle2,
+  CalendarDays,
   Percent,
   FileSpreadsheet,
   ReceiptIndianRupee,
@@ -34,7 +35,7 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import api, { cancelAllPendingRequests } from '../utils/api';
-import { canReviewB2BDeliveryAddresses } from '../utils/adminPermissions';
+import { attendanceRoles, canReviewB2BDeliveryAddresses } from '../utils/adminPermissions';
 
 const DashboardLayout = ({ children }) => {
   const { theme, toggleTheme } = useTheme();
@@ -197,6 +198,7 @@ const DashboardLayout = ({ children }) => {
     { id: 'commissions', to: '/commissions', icon: Percent, label: 'Commission Management', perm: 'view_dashboard' },
     { id: 'sales', to: '/sales', icon: Users, label: 'Sales Team', perm: 'manage_admins' },
     { id: 'drivers', to: '/drivers', icon: Truck, label: 'Drivers', perm: 'manage_drivers' },
+    { id: 'attendance', to: '/attendance', icon: CalendarDays, label: 'Attendance Management', visible: attendanceRoles(admin).length > 0 },
     { id: 'sellers', to: '/sellers', icon: Store, label: 'Sellers', perm: 'manage_sellers' },
     { id: 'popup-ads', to: '/popup-ads', icon: Megaphone, label: 'Popup Ads', perm: 'view_dashboard' },
     { id: 'banners', to: '/banners', icon: Image, label: 'Banners', perm: 'view_dashboard' },
