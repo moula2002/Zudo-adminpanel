@@ -77,6 +77,35 @@ const Reports = () => {
     return codes.length > 0 ? codes.join(', ') : 'N/A';
   };
 
+  const getOrderGstBreakdown = (order) => {
+    let taxableValue = 0;
+    let sgst = 0;
+    let cgst = 0;
+    const rates = new Set();
+
+    (order?.items || []).forEach(item => {
+      const qty = Number(item?.quantity || 1);
+      const price = Number(item?.price || 0);
+      const itemTotal = price * qty;
+      const gstPercent = Number(item?.gstPercent || item?.productId?.gstPercent || item?.product?.gstPercent || 0);
+      if (gstPercent > 0) rates.add(`${gstPercent}%`);
+
+      const itemTaxable = itemTotal / (1 + gstPercent / 100);
+      const halfRate = (gstPercent / 2) / 100;
+      taxableValue += itemTaxable;
+      sgst += itemTaxable * halfRate;
+      cgst += itemTaxable * halfRate;
+    });
+
+    return {
+      taxableValue: Number(taxableValue.toFixed(2)),
+      sgst: Number(sgst.toFixed(2)),
+      cgst: Number(cgst.toFixed(2)),
+      totalGst: Number((sgst + cgst).toFixed(2)),
+      gstRate: rates.size > 0 ? [...rates].join(', ') : '0%'
+    };
+  };
+
   const reportTypes = [
     {
       id: 'orders',
@@ -85,29 +114,36 @@ const Reports = () => {
       endpoint: '/orders/admin/all',
       icon: ShoppingBag,
       color: '#6366f1',
-      mapFn: (data) => data.map((order) => ({
-        'Order ID': getOrderSnbId(order),
-        'Company / Customer Name': order.userId?.businessName || order.userId?.companyName || order.shippingAddress?.companyName || order.shippingAddress?.businessName || order.userId?.name || 'Anonymous',
-        'Customer Email': order.userId?.email || 'N/A',
-        'Customer Phone': order.userId?.phone || order.shippingAddress?.phone || 'N/A',
-        'Customer Segment': order.userId?.role?.toUpperCase() || 'B2C',
-        'Order Status': order.orderStatus,
-        'Payment Status': order.paymentStatus,
-        'Payment Method': order.paymentMethod,
-        'Total Amount (INR)': order.totalAmount,
-        'Tax / GST (INR)': order.taxAmount || 0,
-        'Discount Applied (INR)': order.discountAmount || 0,
-        'Total Items': (order.items || []).reduce((sum, item) => sum + (item.quantity || 1), 0),
-        'Items Detail': (order.items || []).map(i => `${i.name} (x${i.quantity})`).join(', '),
-        'HSN Code': getOrderHsnCodes(order),
-        'Shipping Address': order.shippingAddress ? `${order.shippingAddress.address || ''}, ${order.shippingAddress.city || ''}, ${order.shippingAddress.state || ''} - ${order.shippingAddress.pincode || ''}`.trim() : 'N/A',
-        'City Zone': order.locationId?.city || 'Global',
-        'Driver Assigned': order.driverId?.name || 'Unassigned',
-        'Delivery Status': order.deliveryStatus || 'N/A',
-        'Admin Notes': order.adminNotes || 'N/A',
-        'Date Placed': new Date(order.createdAt).toLocaleString(),
-        'Last Updated': new Date(order.updatedAt).toLocaleString()
-      }))
+      mapFn: (data) => data.map((order) => {
+        const gst = getOrderGstBreakdown(order);
+        return {
+          'Order ID': getOrderSnbId(order),
+          'Company / Customer Name': order.userId?.businessName || order.userId?.companyName || order.shippingAddress?.companyName || order.shippingAddress?.businessName || order.userId?.name || 'Anonymous',
+          'Customer Email': order.userId?.email || 'N/A',
+          'Customer Phone': order.userId?.phone || order.shippingAddress?.phone || 'N/A',
+          'Customer Segment': order.userId?.role?.toUpperCase() || 'B2C',
+          'Order Status': order.orderStatus,
+          'Payment Status': order.paymentStatus,
+          'Payment Method': order.paymentMethod,
+          'Total Amount (INR)': order.totalAmount,
+          'Taxable Value (INR)': gst.taxableValue,
+          'GST (%)': gst.gstRate,
+          'SGST (INR)': gst.sgst,
+          'CGST (INR)': gst.cgst,
+          'Total GST (INR)': gst.totalGst,
+          'Customer GST Number': order.userId?.gstNumber || order.shippingAddress?.gstNumber || order.gstNumber || 'N/A',
+          'Total Items': (order.items || []).reduce((sum, item) => sum + (item.quantity || 1), 0),
+          'Items Detail': (order.items || []).map(i => `${i.name} (x${i.quantity})`).join(', '),
+          'HSN Code': getOrderHsnCodes(order),
+          'Shipping Address': order.shippingAddress ? `${order.shippingAddress.address || ''}, ${order.shippingAddress.city || ''}, ${order.shippingAddress.state || ''} - ${order.shippingAddress.pincode || ''}`.trim() : 'N/A',
+          'City Zone': order.locationId?.city || 'Global',
+          'Driver Assigned': order.driverId?.name || 'Unassigned',
+          'Delivery Status': order.deliveryStatus || 'N/A',
+          'Admin Notes': order.adminNotes || 'N/A',
+          'Date Placed': new Date(order.createdAt).toLocaleString(),
+          'Last Updated': new Date(order.updatedAt).toLocaleString()
+        };
+      })
     },
     {
       id: 'users',
