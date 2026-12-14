@@ -117,6 +117,7 @@ const Reports = () => {
       mapFn: (data) => data.map((order) => {
         const gst = getOrderGstBreakdown(order);
         return {
+          'Date Placed': new Date(order.createdAt).toLocaleString(),
           'Order ID': getOrderSnbId(order),
           'Company / Customer Name': order.userId?.businessName || order.userId?.companyName || order.shippingAddress?.companyName || order.shippingAddress?.businessName || order.userId?.name || 'Anonymous',
           'Customer Email': order.userId?.email || 'N/A',
@@ -139,7 +140,6 @@ const Reports = () => {
           'City Zone': order.locationId?.city || 'Global',
           'Driver Assigned': order.driverId?.name || 'Unassigned',
           'Delivery Status': order.deliveryStatus || (order.deliveredAt ? 'Delivered' : order.orderStatus) || 'Pending',
-          'Date Placed': new Date(order.createdAt).toLocaleString(),
           'Last Updated': new Date(order.updatedAt).toLocaleString()
         };
       })
