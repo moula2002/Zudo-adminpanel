@@ -18,6 +18,21 @@ const getOrderSnbId = (order) =>
   order?.invoiceNumber ||
   (order?.orderNumber ? `SNB-${order.orderNumber}` : (order?._id ? `#${String(order._id).slice(-6).toUpperCase()}` : '-'));
 
+const getRoute1 = (order, orderRoutes) =>
+  orderRoutes?.[order?._id]?.route1 ?? order?.route1 ?? (order?.shippingAddress?.city || '');
+
+const getRoute2 = (order, orderRoutes) => {
+  if (orderRoutes?.[order?._id]?.route2 !== undefined) return orderRoutes[order._id].route2;
+  if (order?.route2) return order.route2;
+  if (order?.deliverySlot?.startTime) {
+    return `${order.deliverySlot.startTime}${order.deliverySlot.endTime && order.deliverySlot.endTime !== '*' ? ` - ${order.deliverySlot.endTime}` : ''}`;
+  }
+  return '';
+};
+
+const getRoute3 = (order, orderRoutes) =>
+  orderRoutes?.[order?._id]?.route3 ?? order?.route3 ?? (order?.shippingAddress?.pincode ? String(order.shippingAddress.pincode) : '');
+
 const Orders = () => {
   const [orders, setOrders] = useState([]);
   const [drivers, setDrivers] = useState([]);
@@ -964,9 +979,9 @@ const Orders = () => {
         'Drivers': getDriverDetails(o.driverId)?.name || o.driverId?.name || 'Unassigned',
         'Vehicle Number': getDriverDetails(o.driverId)?.vehicle || 'N/A',
         'Driver Phone': getDriverDetails(o.driverId)?.phone || o.driverId?.phone || 'N/A',
-        'Route 1': orderRoutes[o._id]?.route1 || (o.shippingAddress?.city ? `${o.shippingAddress.city} Central Hub` : 'Route 1 - Hub'),
-        'Route 2': orderRoutes[o._id]?.route2 || (o.deliverySlot?.startTime ? `Slot ${o.deliverySlot.startTime}` : 'Route 2 - Transit'),
-        'Route 3': orderRoutes[o._id]?.route3 || (o.shippingAddress?.pincode ? `Pincode ${o.shippingAddress.pincode}` : 'Route 3 - Final Drop'),
+        'From – Pickup Location': getRoute1(o, orderRoutes) || '-',
+        'Via – Transit Location (Optional)': getRoute2(o, orderRoutes) || '-',
+        'To – Delivery Location': getRoute3(o, orderRoutes) || '-',
         'Assigned Cash Collector': o.cashPersonId?.name || 'Unassigned',
         'Cash Collector Phone': o.cashPersonId?.phone || 'N/A'
       };
@@ -1108,9 +1123,9 @@ const Orders = () => {
     ].filter(Boolean).join(', ') : 'N/A';
 
     const driverInfo = getDriverDetails(order.driverId);
-    const r1 = orderRoutes[order._id]?.route1 || order.route1 || (order.shippingAddress?.city ? `${order.shippingAddress.city} Central Hub` : 'Route 1 - Hub');
-    const r2 = orderRoutes[order._id]?.route2 || order.route2 || (order.deliverySlot?.startTime ? `Slot ${order.deliverySlot.startTime}` : 'Route 2 - Transit');
-    const r3 = orderRoutes[order._id]?.route3 || order.route3 || (order.shippingAddress?.pincode ? `Pin ${order.shippingAddress.pincode}` : 'Route 3 - Final Drop');
+    const r1 = getRoute1(order, orderRoutes) || '-';
+    const r2 = getRoute2(order, orderRoutes) || '-';
+    const r3 = getRoute3(order, orderRoutes) || '-';
 
     let subtotalCalc = 0;
     const itemsHtml = (order.items || []).map((item, idx) => {
@@ -1384,8 +1399,8 @@ const Orders = () => {
             <div style="font-weight: 700; color: #0f172a; margin-bottom: 6px;">Payment & Transit Routing:</div>
             <div style="display: table; width: 100%;">
               <div style="display: table-cell; width: 33%;"><strong>Payment Mode:</strong> ${order.paymentMethod || 'COD'} (${order.paymentStatus || 'Pending'})</div>
-              <div style="display: table-cell; width: 33%;"><strong>Primary Hub (R1):</strong> ${r1}</div>
-              <div style="display: table-cell; width: 34%;"><strong>Transit / Drop:</strong> ${r2} / ${r3}</div>
+              <div style="display: table-cell; width: 33%;"><strong>From – Pickup Location:</strong> ${r1}</div>
+              <div style="display: table-cell; width: 34%;"><strong>Via / To:</strong> ${r2} / ${r3}</div>
             </div>
             ${order.adminNotes ? `<div style="margin-top: 6px;"><strong>Admin Notes:</strong> ${order.adminNotes}</div>` : ''}
           </div>
@@ -2479,9 +2494,9 @@ const Orders = () => {
                     <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Company & Destination</th>
                     <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Drivers</th>
                     <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Cash Collector</th>
-                    <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Route 1</th>
-                    <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Route 2</th>
-                    <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Route 3</th>
+                    <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>From – Pickup Location</th>
+                    <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Via – Transit Location (Optional)</th>
+                    <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>To – Delivery Location</th>
                     <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Total & Status</th>
                     <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' }}>Payment Status</th>
                     <th style={{ padding: '16px 20px', color: 'var(--text-dim)', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase', textAlign: 'right', minWidth: '180px' }}>Actions</th>
@@ -2491,9 +2506,9 @@ const Orders = () => {
                   {filteredOrders.map((order, index) => {
                     const isReturn = (order.returnStatus === 'Approved') || (order.items && order.items.some(i => ['Return Approved', 'Picked Up from Customer', 'Returned to Seller'].includes(i.returnStatus)));
                     const dInfo = getDriverDetails(isReturn ? order.returnDriverId : order.driverId);
-                    const r1Val = orderRoutes[order._id]?.route1 ?? (order.route1 || (order.shippingAddress?.city ? `${order.shippingAddress.city} Central Hub` : 'Route 1 - Hub'));
-                    const r2Val = orderRoutes[order._id]?.route2 ?? (order.route2 || (order.deliverySlot?.startTime ? `Slot ${order.deliverySlot.startTime}` : 'Route 2 - Transit'));
-                    const r3Val = orderRoutes[order._id]?.route3 ?? (order.route3 || (order.shippingAddress?.pincode ? `Pin ${order.shippingAddress.pincode}` : 'Route 3 - Final Drop'));
+                    const r1Val = getRoute1(order, orderRoutes);
+                    const r2Val = getRoute2(order, orderRoutes);
+                    const r3Val = getRoute3(order, orderRoutes);
 
                     return (
                       <tr
@@ -2756,12 +2771,12 @@ const Orders = () => {
                                   fontWeight: 600,
                                   transition: '0.2s border-color'
                                 }}
-                                title="Edit Route 1"
-                                placeholder="Route 1..."
+                                title="Edit From – Pickup Location"
+                                placeholder="From – Pickup Location..."
                               />
                             </div>
                             <span style={{ fontSize: '9px', color: 'var(--text-dim)', display: 'block', marginTop: '2px' }}>
-                              Primary Hub
+                              Pickup Location
                             </span>
                           </div>
                         </td>
@@ -2785,12 +2800,12 @@ const Orders = () => {
                                   fontWeight: 600,
                                   transition: '0.2s border-color'
                                 }}
-                                title="Edit Route 2"
-                                placeholder="Route 2..."
+                                title="Edit Via – Transit Location (Optional)"
+                                placeholder="Via – Transit Location..."
                               />
                             </div>
                             <span style={{ fontSize: '9px', color: 'var(--text-dim)', display: 'block', marginTop: '2px' }}>
-                              Transit Slot
+                              Transit Location
                             </span>
                           </div>
                         </td>
@@ -2814,12 +2829,12 @@ const Orders = () => {
                                   fontWeight: 600,
                                   transition: '0.2s border-color'
                                 }}
-                                title="Edit Route 3"
-                                placeholder="Route 3..."
+                                title="Edit To – Delivery Location"
+                                placeholder="To – Delivery Location..."
                               />
                             </div>
                             <span style={{ fontSize: '9px', color: 'var(--text-dim)', display: 'block', marginTop: '2px' }}>
-                              Final Drop
+                              Delivery Location
                             </span>
                           </div>
                         </td>
@@ -3247,28 +3262,31 @@ const Orders = () => {
                   </p>
                   <div style={{ padding: '16px', background: 'var(--card-bg)', borderRadius: '16px', border: '1px solid var(--glass-border)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     <div>
-                      <span style={{ fontSize: '10px', color: 'var(--text-dim)', fontWeight: 700, display: 'block', marginBottom: '4px' }}>Route 1 (Hub)</span>
+                      <span style={{ fontSize: '10px', color: 'var(--text-dim)', fontWeight: 700, display: 'block', marginBottom: '4px' }}>From – Pickup Location</span>
                       <input
                         type="text"
-                        value={orderRoutes[order._id]?.route1 ?? (order.shippingAddress?.city ? `${order.shippingAddress.city} Central Hub` : 'Route 1 - Hub')}
+                        value={getRoute1(order, orderRoutes)}
+                        placeholder="From – Pickup Location..."
                         onChange={(e) => updateOrderRoute(order._id, 'route1', e.target.value)}
                         style={{ width: '100%', fontSize: '12px', padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--glass-border)', background: 'var(--input-bg)', color: 'var(--text-main)', fontWeight: 600 }}
                       />
                     </div>
                     <div>
-                      <span style={{ fontSize: '10px', color: 'var(--text-dim)', fontWeight: 700, display: 'block', marginBottom: '4px' }}>Route 2 (Transit)</span>
+                      <span style={{ fontSize: '10px', color: 'var(--text-dim)', fontWeight: 700, display: 'block', marginBottom: '4px' }}>Via – Transit Location (Optional)</span>
                       <input
                         type="text"
-                        value={orderRoutes[order._id]?.route2 ?? (order.deliverySlot?.startTime ? `Slot ${order.deliverySlot.startTime}` : 'Route 2 - Transit')}
+                        value={getRoute2(order, orderRoutes)}
+                        placeholder="Via – Transit Location..."
                         onChange={(e) => updateOrderRoute(order._id, 'route2', e.target.value)}
                         style={{ width: '100%', fontSize: '12px', padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--glass-border)', background: 'var(--input-bg)', color: 'var(--text-main)', fontWeight: 600 }}
                       />
                     </div>
                     <div>
-                      <span style={{ fontSize: '10px', color: 'var(--text-dim)', fontWeight: 700, display: 'block', marginBottom: '4px' }}>Route 3 (Final Drop)</span>
+                      <span style={{ fontSize: '10px', color: 'var(--text-dim)', fontWeight: 700, display: 'block', marginBottom: '4px' }}>To – Delivery Location</span>
                       <input
                         type="text"
-                        value={orderRoutes[order._id]?.route3 ?? (order.shippingAddress?.pincode ? `Pin ${order.shippingAddress.pincode}` : 'Route 3 - Final Drop')}
+                        value={getRoute3(order, orderRoutes)}
+                        placeholder="To – Delivery Location..."
                         onChange={(e) => updateOrderRoute(order._id, 'route3', e.target.value)}
                         style={{ width: '100%', fontSize: '12px', padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--glass-border)', background: 'var(--input-bg)', color: 'var(--text-main)', fontWeight: 600 }}
                       />
@@ -5922,16 +5940,16 @@ const Orders = () => {
                         </div>
                       )}
                       <div>
-                        <span style={{ color: 'var(--text-dim)', display: 'block' }}>Route 1 (Hub)</span>
-                        <strong style={{ color: 'var(--text-main)' }}>{orderRoutes[viewingOrder._id]?.route1 || viewingOrder.route1 || (viewingOrder.shippingAddress?.city ? `${viewingOrder.shippingAddress.city} Central Hub` : 'Route 1 - Hub')}</strong>
+                        <span style={{ color: 'var(--text-dim)', display: 'block' }}>From – Pickup Location</span>
+                        <strong style={{ color: 'var(--text-main)' }}>{getRoute1(viewingOrder, orderRoutes) || '-'}</strong>
                       </div>
                       <div>
-                        <span style={{ color: 'var(--text-dim)', display: 'block' }}>Route 2 (Transit)</span>
-                        <strong style={{ color: 'var(--text-main)' }}>{orderRoutes[viewingOrder._id]?.route2 || viewingOrder.route2 || (viewingOrder.deliverySlot?.startTime ? `Slot ${viewingOrder.deliverySlot.startTime}` : 'Route 2 - Transit')}</strong>
+                        <span style={{ color: 'var(--text-dim)', display: 'block' }}>Via – Transit Location (Optional)</span>
+                        <strong style={{ color: 'var(--text-main)' }}>{getRoute2(viewingOrder, orderRoutes) || '-'}</strong>
                       </div>
                       <div>
-                        <span style={{ color: 'var(--text-dim)', display: 'block' }}>Route 3 (Drop)</span>
-                        <strong style={{ color: 'var(--text-main)' }}>{orderRoutes[viewingOrder._id]?.route3 || viewingOrder.route3 || (viewingOrder.shippingAddress?.pincode ? `Pin ${viewingOrder.shippingAddress.pincode}` : 'Route 3 - Final Drop')}</strong>
+                        <span style={{ color: 'var(--text-dim)', display: 'block' }}>To – Delivery Location</span>
+                        <strong style={{ color: 'var(--text-main)' }}>{getRoute3(viewingOrder, orderRoutes) || '-'}</strong>
                       </div>
                     </div>
                   </div>
