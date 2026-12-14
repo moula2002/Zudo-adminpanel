@@ -131,7 +131,7 @@ const Reports = () => {
           'SGST (INR)': gst.sgst,
           'CGST (INR)': gst.cgst,
           'Total GST (INR)': gst.totalGst,
-          'Customer GST Number': order.userId?.gstNumber || order._resolvedCustomerGst || order.shippingAddress?.gstNumber || order.gstNumber || 'N/A',
+          'Customer GST Number': String(order.userId?.gstNumber || order._resolvedCustomerGst || order.shippingAddress?.gstNumber || order.gstNumber || '').trim(),
           'Total Items': (order.items || []).reduce((sum, item) => sum + (item.quantity || 1), 0),
           'Items Detail': (order.items || []).map(i => `${i.name} (x${i.quantity})`).join(', '),
           'HSN Code': getOrderHsnCodes(order),
@@ -331,19 +331,15 @@ const Reports = () => {
       const { data: usersList } = await api.get('/auth/users');
       if (!Array.isArray(usersList)) return ordersList;
       const gstById = {};
-      const gstByPhone = {};
-      const gstByEmail = {};
       usersList.forEach(u => {
-        if (!u?.gstNumber) return;
-        if (u._id) gstById[String(u._id)] = u.gstNumber;
-        if (u.phone) gstByPhone[String(u.phone).trim()] = u.gstNumber;
-        if (u.email) gstByEmail[String(u.email).trim().toLowerCase()] = u.gstNumber;
+        const gst = String(u?.gstNumber || '').trim();
+        if (u?._id && gst) {
+          gstById[String(u._id)] = gst;
+        }
       });
       return ordersList.map(o => {
         const uid = o?.userId?._id ? String(o.userId._id) : (typeof o?.userId === 'string' ? o.userId : '');
-        const phone = String(o?.userId?.phone || o?.shippingAddress?.phone || '').trim();
-        const email = String(o?.userId?.email || '').trim().toLowerCase();
-        const resolved = o?.userId?.gstNumber || gstById[uid] || gstByPhone[phone] || gstByEmail[email] || '';
+        const resolved = String(o?.userId?.gstNumber || (uid ? gstById[uid] : '') || '').trim();
         return resolved ? { ...o, _resolvedCustomerGst: resolved } : o;
       });
     } catch {
