@@ -130,7 +130,7 @@ const Invoices = () => {
     if (order.invoiceNumber) return String(order.invoiceNumber).split('/')[0];
     if (order.orderRef) return String(order.orderRef).split('/')[0];
     const seq = getInvoiceSequence(order);
-    return `SNB-${700 + seq}`;
+    return `SNB-${1026 + seq}`;
   };
 
   const [customOrderNumbers, setCustomOrderNumbers] = useState({});
