@@ -1,0 +1,101 @@
+.seller-pickup-location h4,
+.seller-pickup-dialog h3 {
+  margin: 0 0 10px;
+  color: var(--text-main);
+  font-weight: 800;
+}
+
+.seller-pickup-map {
+  isolation: isolate;
+  width: 100%;
+  height: 300px;
+  background: var(--input-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+}
+
+.seller-pickup-placeholder {
+  display: grid;
+  place-items: center;
+  color: var(--text-dim);
+}
+
+.seller-pickup-summary,
+.seller-pickup-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.seller-pickup-summary {
+  justify-content: space-between;
+}
+
+.seller-pickup-location p,
+.seller-pickup-dialog p {
+  color: var(--text-dim);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.seller-pickup-location button:disabled,
+.seller-pickup-dialog button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.seller-pickup-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(720px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 24px;
+  overflow: auto;
+  color: var(--text-main);
+  background: var(--bg-sidebar);
+  border: 1px solid var(--glass-border);
+  border-radius: 24px;
+}
+
+.seller-pickup-dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+
+.seller-pickup-dialog .seller-pickup-map {
+  height: clamp(240px, 45vh, 420px);
+  margin-top: 12px;
+}
+
+.seller-pickup-dialog label {
+  display: block;
+  margin-top: 12px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.seller-pickup-dialog input {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.seller-pickup-coordinates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.seller-pickup-actions {
+  justify-content: flex-end;
+}
+
+.seller-pickup-secondary {
+  padding: 10px 16px;
+  color: var(--text-main);
+  background: var(--input-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  cursor: pointer;
+}

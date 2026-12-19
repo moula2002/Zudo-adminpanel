@@ -39,6 +39,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { useSocket } from '../context/SocketContext';
+import SellerPickupLocation from '../components/SellerPickupLocation';
 
 const Sellers = () => {
   const [sellers, setSellers] = useState([]);
@@ -57,6 +58,7 @@ const Sellers = () => {
   
   const [showEdit, setShowEdit] = useState(false);
   const [editData, setEditData] = useState(null);
+  const [editPickupLocation, setEditPickupLocation] = useState(null);
   const [editPassword, setEditPassword] = useState('');
   const [showCreatePassword, setShowCreatePassword] = useState(false);
 
@@ -148,6 +150,19 @@ const Sellers = () => {
     }
   };
 
+  const openMerchantEditor = (seller) => {
+    setEditData({ ...seller, isProductVisible: seller.isProductVisible !== false });
+    setEditPickupLocation(null);
+    setShowEdit(true);
+  };
+
+  const closeMerchantEditor = () => {
+    setShowEdit(false);
+    setEditData(null);
+    setEditPickupLocation(null);
+    setEditPassword('');
+  };
+
   const handleEditSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
@@ -160,6 +175,9 @@ const Sellers = () => {
         isProductVisible: isVisible
       };
       delete payload.pickupLocation;
+      if (editPickupLocation) {
+        payload.pickupLocation = editPickupLocation;
+      }
       if (editPassword) {
         payload.password = editPassword;
       }
@@ -171,6 +189,13 @@ const Sellers = () => {
       if (updatedSeller && updatedSeller.isProductVisible !== undefined && updatedSeller.isProductVisible !== isVisible) {
         throw new Error(`Database verification failed: isProductVisible is ${updatedSeller.isProductVisible} in database, expected ${isVisible}.`);
       }
+      if (editPickupLocation) {
+        const savedLocation = updatedSeller?.pickupLocation;
+        if (savedLocation?.address !== editPickupLocation.address ||
+          savedLocation?.lat !== editPickupLocation.lat || savedLocation?.lng !== editPickupLocation.lng) {
+          throw new Error('The server did not confirm the new pickup location.');
+        }
+      }
       
       clearApiCache();
       toast.success(`Seller profile updated! Products are now ${isVisible ? 'SHOW (Visible)' : 'HIDDEN'}.`);
@@ -179,9 +204,7 @@ const Sellers = () => {
         message: `Seller profile updated! Products are now ${isVisible ? 'SHOW (Visible)' : 'HIDDEN from website and mobile app'}.` 
       });
       
-      setShowEdit(false);
-      setEditData(null);
-      setEditPassword('');
+      closeMerchantEditor();
       await fetchSellers();
 
       // If currently viewing this seller's products, update local state
@@ -678,13 +701,7 @@ const Sellers = () => {
                 </div>
               </div>
               <button
-                onClick={() => {
-                  setEditData({
-                    ...viewingSellerProducts,
-                    isProductVisible: viewingSellerProducts.isProductVisible === false ? false : true
-                  });
-                  setShowEdit(true);
-                }}
+                onClick={() => openMerchantEditor(viewingSellerProducts)}
                 style={{
                   background: '#ef4444',
                   color: '#fff',
@@ -2110,13 +2127,7 @@ const Sellers = () => {
                                 <ExternalLink size={12} /> Audit Docs
                               </button>
                               <button 
-                                onClick={() => { 
-                                  setEditData({
-                                    ...seller,
-                                    isProductVisible: seller.isProductVisible === false ? false : true
-                                  }); 
-                                  setShowEdit(true); 
-                                }}
+                                onClick={() => openMerchantEditor(seller)}
                                 style={{ 
                                   background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.2)', color: '#f59e0b', 
                                   padding: '8px 12px', borderRadius: '10px', cursor: 'pointer', 
@@ -2422,7 +2433,7 @@ const Sellers = () => {
             <form onSubmit={handleEditSubmit}>
               <div style={{ padding: '24px 32px', borderBottom: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <h3 style={{ fontSize: '20px', fontWeight: 800 }}>Edit Merchant Profile</h3>
-                <button type="button" onClick={() => { setShowEdit(false); setEditData(null); setEditPassword(''); }} style={{ background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}>
+                <button type="button" onClick={closeMerchantEditor} style={{ background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}>
                   <X size={20} />
                 </button>
               </div>
@@ -2470,8 +2481,12 @@ const Sellers = () => {
                   <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Business Address</label>
                   <textarea className="input-field" style={{ height: '80px', padding: '12px' }} value={editData.businessAddress || ''} onChange={e => setEditData({...editData, businessAddress: e.target.value})} />
                 </div>
-
-
+                <SellerPickupLocation
+                  location={editPickupLocation ?? editData.pickupLocation}
+                  pending={Boolean(editPickupLocation)}
+                  disabled={loading}
+                  onConfirm={setEditPickupLocation}
+                />
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
                   <div>
@@ -2568,7 +2583,7 @@ const Sellers = () => {
                     type="button" 
                     className="btn-primary" 
                     style={{ background: 'transparent', color: 'var(--text-dim)', border: '1px solid var(--glass-border)' }} 
-                    onClick={() => { setShowEdit(false); setEditData(null); setEditPassword(''); }}
+                    onClick={closeMerchantEditor}
                   >
                     Cancel
                   </button>
