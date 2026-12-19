@@ -159,6 +159,7 @@ const Sellers = () => {
         creditDays: Number(editData.creditDays) || 0,
         isProductVisible: isVisible
       };
+      delete payload.pickupLocation;
       if (editPassword) {
         payload.password = editPassword;
       }
