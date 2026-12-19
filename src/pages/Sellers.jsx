@@ -2483,6 +2483,7 @@ const Sellers = () => {
                 </div>
                 <SellerPickupLocation
                   location={editPickupLocation ?? editData.pickupLocation}
+                  sellers={sellers}
                   pending={Boolean(editPickupLocation)}
                   disabled={loading}
                   onConfirm={setEditPickupLocation}
