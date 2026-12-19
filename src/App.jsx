@@ -48,6 +48,7 @@ const B2BVerification = lazyWithRetry(() => import('./pages/B2BVerification'));
 const B2BDeliveryAddressRequests = lazyWithRetry(() => import('./pages/B2BDeliveryAddressRequests'));
 const Users = lazyWithRetry(() => import('./pages/Users'));
 const Orders = lazyWithRetry(() => import('./pages/Orders'));
+const DeliveryCharges = lazyWithRetry(() => import('./pages/DeliveryCharges'));
 const Pickups = lazyWithRetry(() => import('./pages/Pickups'));
 const Reviews = lazyWithRetry(() => import('./pages/Reviews'));
 const Deliveries = lazyWithRetry(() => import('./pages/Deliveries'));
@@ -100,6 +101,7 @@ function App() {
                         <Routes>
                           <Route path="/" element={<Dashboard />} />
                           <Route path="/orders" element={<Orders />} />
+                          <Route path="/delivery-charges" element={<DeliveryCharges />} />
                           <Route path="/pickups" element={<Pickups />} />
                           <Route path="/invoices" element={<Invoices />} />
                           <Route path="/reports" element={<Reports />} />
