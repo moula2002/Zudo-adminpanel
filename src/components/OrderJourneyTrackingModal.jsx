@@ -25,6 +25,7 @@ import {
   fetchDrivingRoute,
   formatDistanceMeters,
   formatDurationSeconds,
+  getOrderStatusJourneyMode,
 } from '../utils/locationTracking';
 
 const createPinIcon = ({ label, color, pulse = false, emoji = '📍' }) =>
@@ -222,7 +223,7 @@ const OrderJourneyTrackingModal = ({
   isOpen,
   onClose,
   order,
-  mode = 'seller',
+  mode: requestedMode = 'seller',
   driverDetails,
   sellers = [],
   users = [],
@@ -239,11 +240,17 @@ const OrderJourneyTrackingModal = ({
 
   const activeOrder = useMemo(() => {
     if (!order) return null;
-    if (fetchedOrder && String(fetchedOrder._id) === String(order._id)) {
-      return fetchedOrder;
+    if (fetchedOrder && String(fetchedOrder.details._id) === String(order._id)) {
+      // A status update from the Orders page takes precedence over an older fetch.
+      if (fetchedOrder.statusAtRequest !== order.orderStatus) {
+        return { ...fetchedOrder.details, orderStatus: order.orderStatus };
+      }
+      return fetchedOrder.details;
     }
     return order;
   }, [order, fetchedOrder]);
+
+  const mode = getOrderStatusJourneyMode(activeOrder?.orderStatus) ?? requestedMode;
 
   const effectiveSellers = useMemo(
     () => (Array.isArray(fetchedSellers) && fetchedSellers.length > 0 ? fetchedSellers : sellers),
@@ -352,7 +359,7 @@ const OrderJourneyTrackingModal = ({
           headers: { 'Cache-Control': 'no-cache' },
         });
         if (orderRes?.data?._id) {
-          setFetchedOrder(orderRes.data);
+          setFetchedOrder({ details: orderRes.data, statusAtRequest: order.orderStatus });
           const loc = orderRes.data?.driverId?.currentLocation;
           const validFromOrder = isValidCoordinatePair(loc?.lat, loc?.lng);
           if (validFromOrder) {
@@ -389,7 +396,7 @@ const OrderJourneyTrackingModal = ({
         headers: { 'Cache-Control': 'no-cache' },
       });
       if (orderRes?.data?._id) {
-        setFetchedOrder(orderRes.data);
+        setFetchedOrder({ details: orderRes.data, statusAtRequest: order.orderStatus });
       }
     } catch {
       // Keep existing order snapshot if single-order fetch fails
