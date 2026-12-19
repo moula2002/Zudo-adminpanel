@@ -7,11 +7,13 @@ import {
   Download, RefreshCcw, ShieldCheck, AlertTriangle, Printer,
   Edit, Plus, Trash2, X, QrCode, Table, LayoutGrid, Navigation, Car, Building2,
   Eye, Copy, Check, FileText, CreditCard, Calendar, Mail, ExternalLink,
-  Tag, Layers, Info, ChevronDown, ChevronUp, Boxes, ChevronLeft, ChevronRight
+  Tag, Layers, Info, ChevronDown, ChevronUp, Boxes, ChevronLeft, ChevronRight, Store
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { useSocket } from '../context/SocketContext';
 import { getOrderStatusStyle, StatusPill } from '../utils/statusColors';
+import OrderJourneyTrackingModal from '../components/OrderJourneyTrackingModal';
+import { getOrderJourneyState } from '../utils/locationTracking';
 
 const getOrderSnbId = (order) =>
   order?.orderRef ||
@@ -312,6 +314,23 @@ const Orders = () => {
   const [loadingLocation, setLoadingLocation] = useState(false);
   const [locationError, setLocationError] = useState(null);
 
+  // Separate Driver-to-Seller & Driver-to-Customer Journey Tracking States
+  const [sellersList, setSellersList] = useState([]);
+  const [journeyTrackingModal, setJourneyTrackingModal] = useState({
+    isOpen: false,
+    order: null,
+    mode: 'seller'
+  });
+
+  const handleOpenJourneyTracking = (order, mode) => {
+    if (!order || !order.driverId) return;
+    setJourneyTrackingModal({
+      isOpen: true,
+      order,
+      mode
+    });
+  };
+
   const statuses = ['All', 'Pending', 'Packed', 'Picked Up', 'Out for Delivery', 'Delivered', 'Cancelled', 'Returns'];
 
   const fetchDriverLocation = async (driverId) => {
@@ -401,6 +420,7 @@ const Orders = () => {
     fetchCashCollectors(true);
     fetchAdminUpiQr();
     fetchUsers();
+    fetchSellers();
     fetchProducts();
     fetchCategories();
   }, [refreshFlag]);
@@ -508,6 +528,16 @@ const Orders = () => {
     }
   };
 
+  const fetchSellers = async (skipCache = false) => {
+    try {
+      const config = skipCache ? { skipCache: true, headers: { 'Cache-Control': 'no-cache' } } : {};
+      const { data } = await axios.get('/sellers', config);
+      setSellersList(Array.isArray(data) ? data : []);
+    } catch (error) {
+      console.error('Error fetching sellers:', error);
+    }
+  };
+
   const fetchCategories = async () => {
     try {
       const { data } = await axios.get('/categories');
@@ -549,6 +579,7 @@ const Orders = () => {
         fetchCashCollectors(true),
         fetchAdminUpiQr(),
         fetchUsers(true),
+        fetchSellers(true),
         fetchProducts(true),
         fetchCategories(true)
       ]);
@@ -2506,6 +2537,7 @@ const Orders = () => {
                   {filteredOrders.map((order, index) => {
                     const isReturn = (order.returnStatus === 'Approved') || (order.items && order.items.some(i => ['Return Approved', 'Picked Up from Customer', 'Returned to Seller'].includes(i.returnStatus)));
                     const dInfo = getDriverDetails(isReturn ? order.returnDriverId : order.driverId);
+                    const journeyState = getOrderJourneyState(order);
                     const r1Val = getRoute1(order, orderRoutes);
                     const r2Val = getRoute2(order, orderRoutes);
                     const r3Val = getRoute3(order, orderRoutes);
@@ -2639,6 +2671,58 @@ const Orders = () => {
                                     <MapPin size={10} /> Track GPS
                                   </button>
                                 </div>
+                                {journeyState.showSellerButton && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenJourneyTracking(order, 'seller')}
+                                    style={{
+                                      marginTop: '8px',
+                                      width: '100%',
+                                      background: 'rgba(245, 158, 11, 0.12)',
+                                      border: '1px solid rgba(245, 158, 11, 0.35)',
+                                      color: '#f59e0b',
+                                      padding: '5px 8px',
+                                      borderRadius: '8px',
+                                      fontSize: '11px',
+                                      fontWeight: 700,
+                                      cursor: 'pointer',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      gap: '5px',
+                                      whiteSpace: 'nowrap'
+                                    }}
+                                    title="View Driver to Seller live location and route"
+                                  >
+                                    <Store size={12} /> Driver to Seller Location
+                                  </button>
+                                )}
+                                {journeyState.showCustomerButton && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenJourneyTracking(order, 'customer')}
+                                    style={{
+                                      marginTop: '8px',
+                                      width: '100%',
+                                      background: 'rgba(99, 102, 241, 0.12)',
+                                      border: '1px solid rgba(99, 102, 241, 0.35)',
+                                      color: 'var(--primary)',
+                                      padding: '5px 8px',
+                                      borderRadius: '8px',
+                                      fontSize: '11px',
+                                      fontWeight: 700,
+                                      cursor: 'pointer',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      gap: '5px',
+                                      whiteSpace: 'nowrap'
+                                    }}
+                                    title="View Driver to Customer live location and route"
+                                  >
+                                    <Navigation size={12} /> Driver to Customer Location
+                                  </button>
+                                )}
                               </div>
                             ) : (
                               <button
@@ -3565,6 +3649,63 @@ const Orders = () => {
                         </div>
                       )}
 
+                      {(() => {
+                        const cardJourneyState = getOrderJourneyState(order);
+                        if (!cardJourneyState.showSellerButton && !cardJourneyState.showCustomerButton) return null;
+                        return (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%' }}>
+                            {cardJourneyState.showSellerButton && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenJourneyTracking(order, 'seller')}
+                                style={{
+                                  width: '100%',
+                                  padding: '10px 14px',
+                                  borderRadius: '12px',
+                                  background: 'rgba(245, 158, 11, 0.12)',
+                                  border: '1px solid rgba(245, 158, 11, 0.35)',
+                                  color: '#f59e0b',
+                                  cursor: 'pointer',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  gap: '7px',
+                                  fontWeight: 700,
+                                  fontSize: '12px'
+                                }}
+                              >
+                                <Store size={14} />
+                                Driver to Seller Location
+                              </button>
+                            )}
+                            {cardJourneyState.showCustomerButton && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenJourneyTracking(order, 'customer')}
+                                style={{
+                                  width: '100%',
+                                  padding: '10px 14px',
+                                  borderRadius: '12px',
+                                  background: 'rgba(99, 102, 241, 0.12)',
+                                  border: '1px solid rgba(99, 102, 241, 0.35)',
+                                  color: 'var(--primary)',
+                                  cursor: 'pointer',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  gap: '7px',
+                                  fontWeight: 700,
+                                  fontSize: '12px'
+                                }}
+                              >
+                                <Navigation size={14} />
+                                Driver to Customer Location
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })()}
+
                       {!isDriver && order.orderStatus !== 'Cancelled' && (
                         <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '4px' }}>
                           <button
@@ -4085,6 +4226,23 @@ const Orders = () => {
           </div>
         </div>
       )}
+
+      {/* Separate Driver-to-Seller & Driver-to-Customer Journey Map Modal */}
+      {journeyTrackingModal.isOpen && journeyTrackingModal.order && (() => {
+        const activeModalOrder =
+          orders.find((o) => o._id === journeyTrackingModal.order._id) || journeyTrackingModal.order;
+        return (
+          <OrderJourneyTrackingModal
+            isOpen={journeyTrackingModal.isOpen}
+            onClose={() => setJourneyTrackingModal({ isOpen: false, order: null, mode: 'seller' })}
+            order={activeModalOrder}
+            mode={journeyTrackingModal.mode}
+            driverDetails={getDriverDetails(activeModalOrder.driverId)}
+            sellers={sellersList}
+            users={users}
+          />
+        );
+      })()}
 
       {/* Create Order Modal */}
       {showCreateModal && (
@@ -5931,6 +6089,57 @@ const Orders = () => {
                         )}
                       </div>
                     </div>
+
+                    {(() => {
+                      const modalJourneyState = getOrderJourneyState(viewingOrder);
+                      if (!modalJourneyState.showSellerButton && !modalJourneyState.showCustomerButton) return null;
+                      return (
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                          {modalJourneyState.showSellerButton && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenJourneyTracking(viewingOrder, 'seller')}
+                              style={{
+                                background: 'rgba(245, 158, 11, 0.12)',
+                                border: '1px solid rgba(245, 158, 11, 0.35)',
+                                color: '#f59e0b',
+                                padding: '7px 12px',
+                                borderRadius: '10px',
+                                fontSize: '11.5px',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '6px'
+                              }}
+                            >
+                              <Store size={13} /> Driver to Seller Location
+                            </button>
+                          )}
+                          {modalJourneyState.showCustomerButton && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenJourneyTracking(viewingOrder, 'customer')}
+                              style={{
+                                background: 'rgba(99, 102, 241, 0.12)',
+                                border: '1px solid rgba(99, 102, 241, 0.35)',
+                                color: 'var(--primary)',
+                                padding: '7px 12px',
+                                borderRadius: '10px',
+                                fontSize: '11.5px',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '6px'
+                              }}
+                            >
+                              <Navigation size={13} /> Driver to Customer Location
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', fontSize: '11px' }}>
                       {viewingOrder.pickupCode && (
