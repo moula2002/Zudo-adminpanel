@@ -69,6 +69,15 @@
   margin-top: 12px;
 }
 
+.seller-pickup-dialog .seller-pickup-map-source {
+  margin-top: 4px;
+  font-size: 11px;
+}
+
+.seller-pickup-map-source a {
+  text-decoration: underline;
+}
+
 .seller-pickup-dialog label {
   display: block;
   margin-top: 12px;

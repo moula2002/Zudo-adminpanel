@@ -10,6 +10,7 @@ import './SellerPickupLocation.css';
 const bengaluruCenter = [12.9716, 77.5946];
 const cityZoom = 12;
 const pickupZoom = 17;
+const localityDataUrl = `${import.meta.env.BASE_URL}bengaluru-localities.json`;
 const pickupMarker = L.icon({
   iconUrl: markerIcon,
   iconRetinaUrl: retinaMarkerIcon,
@@ -119,24 +120,41 @@ function PickupMap({ coordinates, focusLocation, onSelect }) {
   );
 }
 
-function matchingPickupAddresses(sellers, query) {
-  const words = query.toLowerCase().split(/\s+/);
-  const matches = new Map();
+function normalizeSearch(value) {
+  return value.toLowerCase().replace(/\bbangalore\b/g, 'bengaluru').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+}
+
+function matchingPickupAddresses(localities, sellers, query) {
+  const normalizedQuery = normalizeSearch(query);
+  if (!normalizedQuery) return [];
+
+  const words = normalizedQuery.split(' ');
+  const localityQuery = words.filter((word) => word !== 'bengaluru' && word !== 'karnataka' && !/^\d+$/.test(word)).join(' ');
+  const matches = [];
+  const seenAddresses = new Set();
+  const addMatch = (address, coordinates, rank, key) => {
+    const searchableAddress = normalizeSearch(address);
+    if (seenAddresses.has(searchableAddress) || !words.every((word) => searchableAddress.includes(word))) return;
+    seenAddresses.add(searchableAddress);
+    matches.push({ ...coordinates, address, rank, key });
+  };
+
+  for (const [id, name, lat, lng, postalCode] of localities) {
+    const address = `${name}, Bengaluru, Karnataka${postalCode ? ` ${postalCode}` : ''}`;
+    const localityName = normalizeSearch(name);
+    const rank = localityName === localityQuery ? 0 : localityName.startsWith(localityQuery) ? 1 : 2;
+    addMatch(address, { lat, lng }, rank, `osm-${id}`);
+  }
+
   for (const { pickupLocation } of sellers) {
     const address = typeof pickupLocation?.address === 'string' ? pickupLocation.address.trim() : '';
-    if (!address) continue;
-
-    const searchableAddress = address.toLowerCase();
-    if (!words.every((word) => searchableAddress.includes(word))) continue;
-
     const coordinates = readCoordinates(pickupLocation);
-    if (!coordinates) continue;
-
-    const key = `${searchableAddress}|${coordinates.lat}|${coordinates.lng}`;
-    if (!matches.has(key)) matches.set(key, { ...coordinates, address, key });
-    if (matches.size === 6) break;
+    if (address && coordinates) {
+      addMatch(address, coordinates, 3, `seller-${coordinates.lat}-${coordinates.lng}-${address}`);
+    }
   }
-  return [...matches.values()];
+
+  return matches.sort((a, b) => a.rank - b.rank || a.address.length - b.address.length).slice(0, 6);
 }
 
 function PickupAddressSearch({ sellers, onSelect }) {
@@ -145,11 +163,34 @@ function PickupAddressSearch({ sellers, onSelect }) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [localities, setLocalities] = useState(null);
+  const [mapSearchError, setMapSearchError] = useState(false);
   const searchTerm = query.trim();
   const searching = open && searchTerm.length >= 2;
-  const suggestions = searching ? matchingPickupAddresses(sellers, searchTerm) : [];
+  const suggestions = searching && localities ? matchingPickupAddresses(localities, sellers, searchTerm) : [];
   const expanded = suggestions.length > 0;
   const selected = suggestions[activeIndex];
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const loadLocalities = async () => {
+      try {
+        const response = await fetch(localityDataUrl, { signal: controller.signal });
+        if (!response.ok) throw new Error('Could not load map locations');
+        const dataset = await response.json();
+        if (!Array.isArray(dataset.localities)) throw new Error('Invalid map location data');
+        if (!controller.signal.aborted) setLocalities(dataset.localities);
+      } catch {
+        if (!controller.signal.aborted) {
+          setLocalities([]);
+          setMapSearchError(true);
+        }
+      }
+    };
+
+    loadLocalities();
+    return () => controller.abort();
+  }, []);
 
   const chooseAddress = (suggestion) => {
     onSelect(suggestion);
@@ -174,19 +215,19 @@ function PickupAddressSearch({ sellers, onSelect }) {
       const nextOption = (nextIndex + suggestions.length) % suggestions.length;
       setActiveIndex(nextOption);
       document.getElementById(`${listId}-${nextOption}`)?.scrollIntoView({ block: 'nearest' });
-    } else if (event.key === 'Enter' && selected) {
+    } else if (event.key === 'Enter' && expanded) {
       event.preventDefault();
-      chooseAddress(selected);
+      chooseAddress(selected || suggestions[0]);
     }
   };
 
   return (
     <div className="seller-pickup-search">
-      <label htmlFor={inputId}>Search pickup addresses</label>
+      <label htmlFor={inputId}>Search map</label>
       <input
         id={inputId}
         className="input-field"
-        placeholder="Search saved addresses"
+        placeholder="Search Bengaluru localities"
         autoComplete="off"
         role="combobox"
         aria-autocomplete="list"
@@ -207,7 +248,7 @@ function PickupAddressSearch({ sellers, onSelect }) {
         onKeyDown={handleKeyDown}
       />
       {expanded && (
-        <ul id={listId} className="seller-pickup-suggestions" role="listbox" aria-label="Pickup address suggestions">
+        <ul id={listId} className="seller-pickup-suggestions" role="listbox" aria-label="Map search suggestions">
           {suggestions.map((suggestion, index) => (
             <li
               key={suggestion.key}
@@ -222,7 +263,10 @@ function PickupAddressSearch({ sellers, onSelect }) {
           ))}
         </ul>
       )}
-      {searching && !expanded && <p role="status">No matching saved pickup addresses.</p>}
+      {searching && !localities && <p role="status">Loading map locations…</p>}
+      {searching && localities && !expanded && (
+        <p role="status">{mapSearchError ? 'Map search is unavailable. No saved addresses match.' : 'No matching locations.'}</p>
+      )}
     </div>
   );
 }
@@ -268,6 +312,10 @@ function PickupLocationPicker({ location, sellers, onCancel, onConfirm }) {
       <PickupAddressSearch sellers={sellers} onSelect={selectSuggestedAddress} />
       <p>Click the map or drag the pin to select the pickup location.</p>
       <PickupMap coordinates={coordinates} focusLocation={focusLocation} onSelect={selectPin} />
+      <p className="seller-pickup-map-source">
+        Locality data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>
+        {' · '}<a href={localityDataUrl} download>Download data</a>
+      </p>
       <div className="seller-pickup-coordinates">
         <label>
           Latitude
