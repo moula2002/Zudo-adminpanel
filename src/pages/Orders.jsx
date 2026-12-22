@@ -127,6 +127,56 @@ const Orders = () => {
     return seller.businessName || seller.storeName || seller.companyName || seller.name || 'Zudo Official';
   };
 
+  const getOrderSellersBankDetails = (order) => {
+    if (!order) return [];
+    const sellerMap = new Map();
+
+    const registerSeller = (rawRef, fallbackObj) => {
+      const populatedObj = rawRef && typeof rawRef === 'object' ? rawRef : null;
+      const rawId =
+        populatedObj?._id ||
+        (typeof rawRef === 'string' ? rawRef : null) ||
+        (typeof fallbackObj?.sellerId === 'string' ? fallbackObj.sellerId : fallbackObj?.sellerId?._id) ||
+        null;
+      const idStr = rawId ? String(rawId) : null;
+      const catalogSeller = idStr ? sellersList.find((s) => String(s._id) === idStr) || null : null;
+      const merged = catalogSeller
+        ? { ...(populatedObj || {}), ...catalogSeller }
+        : populatedObj;
+
+      const sellerName = getSellerCompanyName(merged || fallbackObj);
+      const mapKey = idStr || `name:${sellerName.toLowerCase()}`;
+      if (sellerMap.has(mapKey)) return;
+
+      const branchName = String(merged?.branchName || '').trim();
+      const accountHolderName = String(merged?.accountHolderName || '').trim();
+      const accountNumber = String(merged?.accountNumber || '').trim();
+      const ifscCode = String(merged?.ifscCode || '').trim();
+
+      sellerMap.set(mapKey, {
+        sellerId: idStr,
+        sellerName,
+        branchName,
+        accountHolderName,
+        accountNumber,
+        ifscCode,
+        hasBankDetails: Boolean(branchName || accountHolderName || accountNumber || ifscCode),
+      });
+    };
+
+    if (order.sellerId) {
+      registerSeller(order.sellerId, null);
+    }
+    (order.items || []).forEach((item) => {
+      const sellerRef = item?.seller?.sellerId || item?.sellerId || item?.productId?.sellerId;
+      if (sellerRef || item?.seller) {
+        registerSeller(sellerRef, item?.seller);
+      }
+    });
+
+    return Array.from(sellerMap.values());
+  };
+
   const [loading, setLoading] = useState(true);
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [showDriverModal, setShowDriverModal] = useState(false);
@@ -1721,22 +1771,19 @@ const Orders = () => {
                 <div style="font-size: 9px; color: #64748b; font-weight: 600; padding-bottom: 4px;">Admin QR: Not Available</div>
               `;
 
-        const orderSeller = order.sellerId || (order.items && order.items[0] && order.items[0].seller && order.items[0].seller.sellerId);
-        const qrCodeDoc = orderSeller?.qrCodeDoc;
-        const qrOption = orderSeller?.qrOption;
-        const sellerQrHtml = qrCodeDoc ? `
-                <div style="display: flex; gap: 8px; align-items: center; border: 1px solid #e2e8f0; padding: 4px; border-radius: 6px;">
-                  <img src="${getImageUrl(qrCodeDoc)}" alt="Seller QR" style="width: 50px; height: 50px; object-fit: contain; border-radius: 4px; background: #fff;" />
-                  <div style="display: flex; flex-direction: column;">
-                    <span style="font-size: 8px; font-weight: 700; color: #64748b; text-transform: uppercase;">Seller QR</span>
-                    <span style="font-size: 10px; font-weight: 700; color: #0f172a;">${qrOption || 'N/A'}</span>
-                  </div>
+        const escHtml = (val) => String(val || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const sellerBanks = getOrderSellersBankDetails(order).filter((s) => s.hasBankDetails);
+        const sellerBankHtml = sellerBanks.length > 0 ? sellerBanks.map((sb) => `
+                <div style="border: 1px solid #e2e8f0; padding: 6px 8px; border-radius: 6px; font-size: 9px; line-height: 1.4;">
+                  <div style="font-size: 8px; font-weight: 700; color: #64748b; text-transform: uppercase; margin-bottom: 2px;">Seller Bank Details${sellerBanks.length > 1 ? ` • ${escHtml(sb.sellerName)}` : ''}</div>
+                  <div><strong>Holder:</strong> ${escHtml(sb.accountHolderName || 'N/A')} | <strong>Branch:</strong> ${escHtml(sb.branchName || 'N/A')}</div>
+                  <div><strong>A/C:</strong> <span style="font-family: monospace;">${escHtml(sb.accountNumber || 'N/A')}</span> | <strong>IFSC:</strong> <span style="font-family: monospace;">${escHtml(sb.ifscCode || 'N/A')}</span></div>
                 </div>
-              ` : `
-                <div style="font-size: 9px; color: #64748b; font-weight: 600; padding-bottom: 4px;">Seller QR: Not Available</div>
+              `).join('') : `
+                <div style="font-size: 9px; color: #64748b; font-weight: 600; padding-bottom: 4px;">Seller Bank Details: Not Available</div>
               `;
 
-        return `${adminQrHtml}${sellerQrHtml}`;
+        return `${adminQrHtml}${sellerBankHtml}`;
       })()}
             </div>
             <div class="signatures" style="margin-top: 0; width: auto; flex: 1; display: flex; justify-content: flex-end; gap: 10px;">
@@ -3426,12 +3473,11 @@ const Orders = () => {
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '16px' }}>
                   <p style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <QrCode size={12} /> Payment QR
+                    <CreditCard size={12} /> Payment &amp; Bank Details
                   </p>
                   {(() => {
-                    const orderSeller = order.sellerId || (order.items && order.items[0] && order.items[0].seller && order.items[0].seller.sellerId);
-                    const qrCodeDoc = orderSeller?.qrCodeDoc;
-                    const qrOption = orderSeller?.qrOption;
+                    const sellerBanks = getOrderSellersBankDetails(order);
+                    const sellersWithBank = sellerBanks.filter((s) => s.hasBankDetails);
                     return (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                         {adminUpiQrUrl ? (
@@ -3445,16 +3491,45 @@ const Orders = () => {
                         ) : (
                           <div style={{ fontSize: '12px', color: 'var(--text-dim)' }}>Admin QR Code Not Available</div>
                         )}
-                        {qrCodeDoc ? (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px', background: 'rgba(34, 197, 94, 0.05)', borderRadius: '12px', border: '1px solid rgba(34, 197, 94, 0.1)' }}>
-                            <img src={getImageUrl(qrCodeDoc)} alt="Seller QR" style={{ width: '60px', height: '60px', borderRadius: '8px', border: '1px solid #e2e8f0', objectFit: 'contain', background: '#fff' }} />
-                            <div>
-                              <div style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 600 }}>Seller QR Option</div>
-                              <div style={{ fontSize: '12px', color: 'var(--text-main)', fontWeight: 700 }}>{qrOption || 'N/A'}</div>
+                        {sellersWithBank.length > 0 ? (
+                          sellersWithBank.map((sb, sbIdx) => (
+                            <div
+                              key={sb.sellerId || `${sb.sellerName}-${sbIdx}`}
+                              style={{
+                                padding: '12px 14px',
+                                background: 'rgba(34, 197, 94, 0.05)',
+                                borderRadius: '12px',
+                                border: '1px solid rgba(34, 197, 94, 0.15)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '8px'
+                              }}
+                            >
+                              <div style={{ fontSize: '10px', fontWeight: 800, color: '#10b981', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                                Seller Bank Details{sellersWithBank.length > 1 ? ` • ${sb.sellerName}` : ` (${sb.sellerName})`}
+                              </div>
+                              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                                <div>
+                                  <div style={{ fontSize: '9px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Branch Name</div>
+                                  <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-main)' }}>{sb.branchName || 'N/A'}</div>
+                                </div>
+                                <div>
+                                  <div style={{ fontSize: '9px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Account Holder</div>
+                                  <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-main)' }}>{sb.accountHolderName || 'N/A'}</div>
+                                </div>
+                                <div>
+                                  <div style={{ fontSize: '9px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Account No</div>
+                                  <div style={{ fontSize: '12px', fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-main)' }}>{sb.accountNumber || 'N/A'}</div>
+                                </div>
+                                <div>
+                                  <div style={{ fontSize: '9px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>IFSC Code</div>
+                                  <div style={{ fontSize: '12px', fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-main)' }}>{sb.ifscCode || 'N/A'}</div>
+                                </div>
+                              </div>
                             </div>
-                          </div>
+                          ))
                         ) : (
-                          <div style={{ fontSize: '12px', color: 'var(--text-dim)' }}>Seller QR Code Not Available</div>
+                          <div style={{ fontSize: '12px', color: 'var(--text-dim)' }}>Seller Bank Details Not Available</div>
                         )}
                       </div>
                     );
@@ -6576,6 +6651,68 @@ const Orders = () => {
                         </div>
                       </div>
                     </div>
+
+                    {/* Seller Bank Details Card */}
+                    {(() => {
+                      const modalSellerBanks = getOrderSellersBankDetails(viewingOrder);
+                      return (
+                        <div style={{
+                          gridColumn: '1 / -1',
+                          padding: '18px 20px',
+                          borderRadius: '16px',
+                          background: 'var(--glass-bg)',
+                          border: '1px solid var(--glass-border)'
+                        }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+                            <Building2 size={15} style={{ color: '#10b981' }} />
+                            <span style={{ fontSize: '12px', fontWeight: 800, textTransform: 'uppercase', color: 'var(--text-dim)', letterSpacing: '0.5px' }}>
+                              Seller Bank Details
+                            </span>
+                          </div>
+                          {modalSellerBanks.some((s) => s.hasBankDetails) ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                              {modalSellerBanks.filter((s) => s.hasBankDetails).map((sb, sbIdx) => (
+                                <div
+                                  key={sb.sellerId || `${sb.sellerName}-${sbIdx}`}
+                                  style={{
+                                    padding: '12px 14px',
+                                    borderRadius: '12px',
+                                    background: 'var(--card-bg)',
+                                    border: '1px solid var(--glass-border)'
+                                  }}
+                                >
+                                  <div style={{ fontSize: '12px', fontWeight: 800, color: 'var(--primary)', marginBottom: '8px' }}>
+                                    {sb.sellerName}
+                                  </div>
+                                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px' }}>
+                                    <div>
+                                      <div style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Branch Name</div>
+                                      <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-main)' }}>{sb.branchName || 'N/A'}</div>
+                                    </div>
+                                    <div>
+                                      <div style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Account Holder Name</div>
+                                      <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-main)' }}>{sb.accountHolderName || 'N/A'}</div>
+                                    </div>
+                                    <div>
+                                      <div style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Account No</div>
+                                      <div style={{ fontSize: '12px', fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-main)' }}>{sb.accountNumber || 'N/A'}</div>
+                                    </div>
+                                    <div>
+                                      <div style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>IFSC Code</div>
+                                      <div style={{ fontSize: '12px', fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-main)' }}>{sb.ifscCode || 'N/A'}</div>
+                                    </div>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div style={{ fontSize: '12px', color: 'var(--text-dim)' }}>
+                              Seller Bank Details Not Available
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
 
