@@ -150,8 +150,27 @@ const Sellers = () => {
     }
   };
 
+  const getSellerBankDetails = (seller) => {
+    const bank = seller?.bankDetails && typeof seller.bankDetails === 'object' ? seller.bankDetails : {};
+    return {
+      branchName: String(seller?.branchName || bank.branchName || bank.bankName || '').trim(),
+      accountHolderName: String(seller?.accountHolderName || bank.accountHolderName || bank.accountName || '').trim(),
+      accountNumber: String(seller?.accountNumber || bank.accountNumber || '').trim(),
+      ifscCode: String(seller?.ifscCode || bank.ifscCode || '').trim().toUpperCase(),
+    };
+  };
+
   const openMerchantEditor = (seller) => {
-    setEditData({ ...seller, isProductVisible: seller.isProductVisible !== false });
+    const freshSeller = sellers.find((s) => String(s._id) === String(seller?._id)) || seller;
+    const bank = getSellerBankDetails(freshSeller);
+    setEditData({
+      ...freshSeller,
+      branchName: bank.branchName,
+      accountHolderName: bank.accountHolderName,
+      accountNumber: bank.accountNumber,
+      ifscCode: bank.ifscCode,
+      isProductVisible: freshSeller?.isProductVisible !== false
+    });
     setEditPickupLocation(null);
     setShowEdit(true);
   };
@@ -171,6 +190,10 @@ const Sellers = () => {
       const isVisible = editData.isProductVisible !== false;
       const payload = { 
         ...editData, 
+        branchName: String(editData.branchName || '').trim(),
+        accountHolderName: String(editData.accountHolderName || '').trim(),
+        accountNumber: String(editData.accountNumber || '').trim(),
+        ifscCode: String(editData.ifscCode || '').trim().toUpperCase(),
         creditDays: Number(editData.creditDays) || 0,
         isProductVisible: isVisible
       };
@@ -465,7 +488,9 @@ const Sellers = () => {
   });
 
   const exportSellers = () => {
-    const exportData = filteredSellers.map(seller => ({
+    const exportData = filteredSellers.map(seller => {
+      const bank = getSellerBankDetails(seller);
+      return {
       'Merchant ID': seller._id,
       Name: seller.name,
       Email: seller.email,
@@ -474,10 +499,10 @@ const Sellers = () => {
       Phone: seller.phone || 'No phone',
       'GST Registration': seller.gstNumber || 'N/A',
       'PAN Card No.': seller.panNumber || 'N/A',
-      'Branch Name': seller.branchName || 'N/A',
-      'Account Holder Name': seller.accountHolderName || 'N/A',
-      'Account No': seller.accountNumber || 'N/A',
-      'IFSC Code': seller.ifscCode || 'N/A',
+      'Branch Name': bank.branchName || 'N/A',
+      'Account Holder Name': bank.accountHolderName || 'N/A',
+      'Account No': bank.accountNumber || 'N/A',
+      'IFSC Code': bank.ifscCode || 'N/A',
       'Allowed Credit Terms (Days)': seller.creditDays || 0,
       'Product Visibility': seller.isProductVisible === false ? 'HIDDEN' : 'SHOW',
       'Store Logo URL': seller.storePic ? getFullUrl(seller.storePic) : 'N/A',
@@ -489,7 +514,8 @@ const Sellers = () => {
       'Verification Status': seller.status || 'pending',
       'Verified Access': seller.isVerified ? 'Verified' : 'Limited Access',
       'Approval Status': seller.isApproved ? 'Approved' : 'Pending'
-    }));
+    };
+    });
     const ws = XLSX.utils.json_to_sheet(exportData);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Sellers");
@@ -2342,27 +2368,32 @@ const Sellers = () => {
                    <label style={{ display: 'block', fontSize: '9px', fontWeight: 800, color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: '2px' }}>PAN Card No.</label>
                    <div style={{ fontSize: '13px', fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-main)' }}>{selectedSeller.panNumber || 'N/A'}</div>
                 </div>
-                <div style={{ gridColumn: '1/-1', padding: '12px 16px', background: 'var(--input-bg)', borderRadius: '14px', border: '1px solid var(--glass-border)' }}>
-                   <label style={{ display: 'block', fontSize: '9px', fontWeight: 800, color: 'var(--primary)', textTransform: 'uppercase', marginBottom: '8px', letterSpacing: '0.5px' }}>Bank Account Details</label>
-                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                     <div>
-                       <div style={{ fontSize: '9px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Branch Name</div>
-                       <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-main)' }}>{selectedSeller.branchName || 'N/A'}</div>
-                     </div>
-                     <div>
-                       <div style={{ fontSize: '9px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Account Holder Name</div>
-                       <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-main)' }}>{selectedSeller.accountHolderName || 'N/A'}</div>
-                     </div>
-                     <div>
-                       <div style={{ fontSize: '9px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Account No</div>
-                       <div style={{ fontSize: '13px', fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-main)' }}>{selectedSeller.accountNumber || 'N/A'}</div>
-                     </div>
-                     <div>
-                       <div style={{ fontSize: '9px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>IFSC Code</div>
-                       <div style={{ fontSize: '13px', fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-main)' }}>{selectedSeller.ifscCode || 'N/A'}</div>
-                     </div>
-                   </div>
-                </div>
+                {(() => {
+                  const bank = getSellerBankDetails(selectedSeller);
+                  return (
+                    <div style={{ gridColumn: '1/-1', padding: '12px 16px', background: 'var(--input-bg)', borderRadius: '14px', border: '1px solid var(--glass-border)' }}>
+                      <label style={{ display: 'block', fontSize: '9px', fontWeight: 800, color: 'var(--primary)', textTransform: 'uppercase', marginBottom: '8px', letterSpacing: '0.5px' }}>Bank Account Details</label>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                        <div>
+                          <div style={{ fontSize: '9px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Branch Name</div>
+                          <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-main)' }}>{bank.branchName || 'N/A'}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '9px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Account Holder Name</div>
+                          <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-main)' }}>{bank.accountHolderName || 'N/A'}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '9px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Account No</div>
+                          <div style={{ fontSize: '13px', fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-main)' }}>{bank.accountNumber || 'N/A'}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '9px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>IFSC Code</div>
+                          <div style={{ fontSize: '13px', fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-main)' }}>{bank.ifscCode || 'N/A'}</div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div style={{ gridColumn: '1/-1', padding: '12px 16px', background: 'var(--input-bg)', borderRadius: '14px', border: '1px solid var(--glass-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
                    <div>
@@ -2503,22 +2534,43 @@ const Sellers = () => {
                   <textarea className="input-field" style={{ height: '80px', padding: '12px' }} value={editData.businessAddress || ''} onChange={e => setEditData({...editData, businessAddress: e.target.value})} />
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Branch Name</label>
-                    <input type="text" className="input-field" value={editData.branchName || ''} onChange={e => setEditData({...editData, branchName: e.target.value})} />
+                <div style={{ padding: '16px 20px', borderRadius: '18px', background: 'var(--input-bg)', border: '1px solid var(--glass-border)', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--primary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                      Bank Account Details
+                    </span>
+                    <span style={{
+                      fontSize: '10px',
+                      fontWeight: 700,
+                      padding: '2px 8px',
+                      borderRadius: '6px',
+                      background: (editData.branchName || editData.accountHolderName || editData.accountNumber || editData.ifscCode)
+                        ? 'rgba(34, 197, 94, 0.12)'
+                        : 'rgba(245, 158, 11, 0.12)',
+                      color: (editData.branchName || editData.accountHolderName || editData.accountNumber || editData.ifscCode)
+                        ? '#22c55e'
+                        : '#f59e0b'
+                    }}>
+                      {(editData.branchName || editData.accountHolderName || editData.accountNumber || editData.ifscCode) ? 'Saved' : 'Not Provided'}
+                    </span>
                   </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Account Holder Name</label>
-                    <input type="text" className="input-field" value={editData.accountHolderName || ''} onChange={e => setEditData({...editData, accountHolderName: e.target.value})} />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Account No</label>
-                    <input type="text" className="input-field" value={editData.accountNumber || ''} onChange={e => setEditData({...editData, accountNumber: e.target.value})} />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>IFSC Code</label>
-                    <input type="text" className="input-field" value={editData.ifscCode || ''} onChange={e => setEditData({...editData, ifscCode: e.target.value.toUpperCase()})} />
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Branch Name</label>
+                      <input type="text" placeholder="Enter branch name" className="input-field" value={editData.branchName || ''} onChange={e => setEditData({...editData, branchName: e.target.value})} />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Account Holder Name</label>
+                      <input type="text" placeholder="Enter account holder name" className="input-field" value={editData.accountHolderName || ''} onChange={e => setEditData({...editData, accountHolderName: e.target.value})} />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Account No</label>
+                      <input type="text" placeholder="Enter account number" className="input-field" style={{ fontFamily: 'monospace' }} value={editData.accountNumber || ''} onChange={e => setEditData({...editData, accountNumber: e.target.value})} />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>IFSC Code</label>
+                      <input type="text" placeholder="e.g. SBIN0001234" className="input-field" style={{ fontFamily: 'monospace' }} value={editData.ifscCode || ''} onChange={e => setEditData({...editData, ifscCode: e.target.value.toUpperCase()})} />
+                    </div>
                   </div>
                 </div>
 
