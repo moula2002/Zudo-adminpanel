@@ -34,6 +34,17 @@ const INACTIVE_ORDER_STATUSES = new Set([
   'partially returned',
 ]);
 
+export const getOrderStatusJourneyMode = (status) => {
+  switch (String(status || '').trim().toLowerCase()) {
+    case 'out for delivery':
+      return 'seller';
+    case 'picked up':
+      return 'customer';
+    default:
+      return null;
+  }
+};
+
 /**
  * Validates that a lat/lng pair represents real, non-zero geographic coordinates.
  * @param {number|string|null|undefined} lat
@@ -57,8 +68,8 @@ export const isValidCoordinatePair = (lat, lng) => {
 
 /**
  * Determines which location-tracking button should be visible for an order.
- * - After driver assignment (before seller pickup): Driver to Seller Location
- * - After order pickup from seller: Driver to Customer Location
+ * Out for Delivery routes to the seller, and Picked Up routes to the customer.
+ * Other statuses retain the pickup-based rules.
  * @param {Object} order
  * @returns {{ hasDriver: boolean, isPickedUp: boolean, showSellerButton: boolean, showCustomerButton: boolean, driverId: string | null }}
  */
@@ -106,12 +117,12 @@ export const getOrderJourneyState = (order) => {
     sellerPickups.length > 0 &&
     sellerPickups.every((sp) => POST_PICKUP_STATUSES.has(String(sp?.status || '').trim().toLowerCase()));
 
-  const isPickedUp =
-    POST_PICKUP_STATUSES.has(normalizedStatus) ||
-    Boolean(order.pickupCodeVerifiedAt) ||
-    allSellersPickedUp;
+  const statusMode = getOrderStatusJourneyMode(normalizedStatus);
+  const isPickedUp = statusMode
+    ? statusMode === 'customer'
+    : POST_PICKUP_STATUSES.has(normalizedStatus) || Boolean(order.pickupCodeVerifiedAt) || allSellersPickedUp;
 
-  const isPrePickupStatus = PRE_PICKUP_STATUSES.has(normalizedStatus);
+  const isPrePickupStatus = statusMode === 'seller' || PRE_PICKUP_STATUSES.has(normalizedStatus);
 
   return {
     hasDriver: true,
