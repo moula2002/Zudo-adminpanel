@@ -2502,7 +2502,6 @@ const Sellers = () => {
                   <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Business Address</label>
                   <textarea className="input-field" style={{ height: '80px', padding: '12px' }} value={editData.businessAddress || ''} onChange={e => setEditData({...editData, businessAddress: e.target.value})} />
                 </div>
-<<<<<<< HEAD
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
                   <div>
@@ -2523,8 +2522,6 @@ const Sellers = () => {
                   </div>
                 </div>
 
-
-=======
                 <SellerPickupLocation
                   location={editPickupLocation ?? editData.pickupLocation}
                   sellers={sellers}
@@ -2532,7 +2529,6 @@ const Sellers = () => {
                   disabled={loading}
                   onConfirm={setEditPickupLocation}
                 />
->>>>>>> 80b7bc288aa660e96fedecb9ead9ca68e1681f8f
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
                   <div>
