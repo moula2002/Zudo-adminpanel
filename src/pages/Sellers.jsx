@@ -53,7 +53,7 @@ const Sellers = () => {
   const [statusFilter, setStatusFilter] = useState('all');
   const { refreshFlag } = useSocket();
 
-  const [createData, setCreateData] = useState({ name: '', email: '', password: '', creditDays: 0, status: 'pending', businessName: '', b2b: false, b2c: false, isProductVisible: true, locationId: '', locationName: '', dbName: '' });
+  const [createData, setCreateData] = useState({ name: '', email: '', password: '', creditDays: 0, status: 'pending', businessName: '', b2b: false, b2c: false, isProductVisible: true, selectedLocationIds: [] });
   const [locations, setLocations] = useState([]);
   const [showCreateLocationDropdown, setShowCreateLocationDropdown] = useState(false);
   const [selectedSeller, setSelectedSeller] = useState(null);
@@ -147,21 +147,61 @@ const Sellers = () => {
     }
   };
 
+  const toggleCreateLocation = (locId) => {
+    const idStr = String(locId);
+    setCreateData((prev) => {
+      const current = Array.isArray(prev.selectedLocationIds) ? prev.selectedLocationIds : [];
+      const exists = current.includes(idStr);
+      return {
+        ...prev,
+        selectedLocationIds: exists
+          ? current.filter((id) => id !== idStr)
+          : [...current, idStr]
+      };
+    });
+  };
+
+  const toggleAllCreateLocations = () => {
+    setCreateData((prev) => {
+      const allIds = locations.map((l) => String(l._id));
+      const current = Array.isArray(prev.selectedLocationIds) ? prev.selectedLocationIds : [];
+      const allSelected = allIds.length > 0 && allIds.every((id) => current.includes(id));
+      return {
+        ...prev,
+        selectedLocationIds: allSelected ? [] : allIds
+      };
+    });
+  };
+
   const handleCreate = async (e) => {
     e.preventDefault();
     const currentUser = JSON.parse(localStorage.getItem('zudo_admin_user') || '{}');
-    const chosenLocationId = createData.locationId || (currentUser.role !== 'super_admin' ? currentUser.locationId : '');
-    if (!chosenLocationId) {
+    const selectedIds = Array.isArray(createData.selectedLocationIds) && createData.selectedLocationIds.length > 0
+      ? createData.selectedLocationIds
+      : (currentUser.role !== 'super_admin' && currentUser.locationId ? [String(currentUser.locationId)] : []);
+
+    if (selectedIds.length === 0) {
       setShowCreateLocationDropdown(true);
-      const msg = 'Please click Seller Showing Location and select a location.';
+      const msg = 'Please click Seller Showing Location and select at least one location.';
       toast.error(msg);
       setStatus({ type: 'error', message: msg });
       return;
     }
 
-    const matchedLocation = locations.find((l) => String(l._id) === String(chosenLocationId));
-    const resolvedDbName = createData.dbName || matchedLocation?.dbName || matchedLocation?.name || '';
-    const resolvedLocationName = createData.locationName || matchedLocation?.city || '';
+    const selectedLocObjects = selectedIds
+      .map((id) => locations.find((l) => String(l._id) === String(id)))
+      .filter(Boolean);
+
+    const locationsPayload = selectedLocObjects.map((loc) => ({
+      locationId: String(loc._id),
+      locationName: loc.city || '',
+      dbName: loc.dbName || loc.name || ''
+    }));
+    const primaryLoc = locationsPayload[0] || {
+      locationId: String(selectedIds[0]),
+      locationName: '',
+      dbName: ''
+    };
 
     setLoading(true);
     setStatus({ type: '', message: '' });
@@ -172,18 +212,23 @@ const Sellers = () => {
         isVerified: false,
         isProductVisible: true,
         creditDays: Number(createData.creditDays) || 0,
-        locationId: chosenLocationId,
-        locationName: resolvedLocationName,
-        dbName: resolvedDbName
+        locationId: primaryLoc.locationId,
+        locationName: primaryLoc.locationName,
+        dbName: primaryLoc.dbName,
+        locationIds: selectedIds,
+        locations: locationsPayload
       };
-      await api.post('/sellers', payload, resolvedDbName || chosenLocationId
-        ? { headers: { 'x-location': resolvedDbName || chosenLocationId } }
+      delete payload.selectedLocationIds;
+
+      await api.post('/sellers', payload, primaryLoc.dbName || primaryLoc.locationId
+        ? { headers: { 'x-location': primaryLoc.dbName || primaryLoc.locationId } }
         : undefined
       );
-      setStatus({ type: 'success', message: `New seller account created successfully${resolvedLocationName ? ` for ${resolvedLocationName}` : ''}!` });
+      const locationSummary = locationsPayload.map((l) => l.locationName).filter(Boolean).join(', ');
+      setStatus({ type: 'success', message: `New seller account created successfully${locationSummary ? ` for ${locationSummary}` : ''}!` });
       setShowCreate(false);
       setShowCreateLocationDropdown(false);
-      setCreateData({ name: '', email: '', password: '', creditDays: 0, status: 'pending', businessName: '', b2b: false, b2c: false, isProductVisible: true, locationId: '', locationName: '', dbName: '' });
+      setCreateData({ name: '', email: '', password: '', creditDays: 0, status: 'pending', businessName: '', b2b: false, b2c: false, isProductVisible: true, selectedLocationIds: [] });
       fetchSellers();
     } catch (err) {
       setStatus({ type: 'error', message: err.response?.data?.message || 'Failed to create seller.' });
@@ -1970,68 +2015,139 @@ const Sellers = () => {
                     </div>
                   </div>
                 </div>
-                <div style={{ marginBottom: '24px', padding: '16px 20px', borderRadius: '18px', background: 'var(--input-bg)', border: '1px solid var(--glass-border)' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
-                    <div>
-                      <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>
-                        Seller Assigned Location *
-                      </label>
-                      <span style={{ fontSize: '12px', color: 'var(--text-dim)' }}>
-                        {createData.locationId
-                          ? `Selected: ${createData.locationName || createData.dbName}`
-                          : 'Click Seller Showing Location to choose the seller branch'}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowCreateLocationDropdown((prev) => !prev)}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        padding: '10px 16px',
-                        borderRadius: '12px',
-                        border: '1px solid rgba(99, 102, 241, 0.35)',
-                        background: createData.locationId ? 'rgba(34, 197, 94, 0.12)' : 'rgba(99, 102, 241, 0.12)',
-                        color: createData.locationId ? '#22c55e' : 'var(--primary)',
-                        fontWeight: 700,
-                        fontSize: '13px',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      <MapPin size={15} />
-                      <span>{createData.locationId ? `Location: ${createData.locationName}` : 'Seller Showing Location'}</span>
-                      <ChevronDown size={15} style={{ transform: showCreateLocationDropdown ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s' }} />
-                    </button>
-                  </div>
+                {(() => {
+                  const selectedIds = Array.isArray(createData.selectedLocationIds) ? createData.selectedLocationIds : [];
+                  const selectedLocs = locations.filter((l) => selectedIds.includes(String(l._id)));
+                  const allSelected = locations.length > 0 && selectedLocs.length === locations.length;
+                  const buttonLabel = selectedLocs.length === 0
+                    ? 'Seller Showing Location'
+                    : allSelected
+                      ? `All Locations (${selectedLocs.length})`
+                      : selectedLocs.length === 1
+                        ? `Location: ${selectedLocs[0].city}`
+                        : `Locations (${selectedLocs.length})`;
 
-                  {(showCreateLocationDropdown || Boolean(createData.locationId)) && (
-                    <div style={{ marginTop: '14px' }}>
-                      <select
-                        className="input-field"
-                        required
-                        value={createData.locationId}
-                        onChange={(e) => {
-                          const selectedId = e.target.value;
-                          const matched = locations.find((l) => String(l._id) === String(selectedId));
-                          setCreateData({
-                            ...createData,
-                            locationId: selectedId,
-                            locationName: matched?.city || '',
-                            dbName: matched?.dbName || matched?.name || ''
-                          });
-                        }}
-                      >
-                        <option value="">-- Select Location --</option>
-                        {locations.map((loc) => (
-                          <option key={loc._id} value={loc._id}>
-                            {loc.city}{loc.state ? `, ${loc.state}` : ''} ({loc.dbName || loc.name})
-                          </option>
-                        ))}
-                      </select>
+                  return (
+                    <div style={{ marginBottom: '24px', padding: '16px 20px', borderRadius: '18px', background: 'var(--input-bg)', border: '1px solid var(--glass-border)' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>
+                            Seller Assigned Location *
+                          </label>
+                          <span style={{ fontSize: '12px', color: 'var(--text-dim)' }}>
+                            {selectedLocs.length === 0
+                              ? 'Click Seller Showing Location to tick one, multiple, or all locations'
+                              : allSelected
+                                ? `Selected: All Locations (${selectedLocs.map((l) => l.city).join(', ')})`
+                                : `Selected (${selectedLocs.length}): ${selectedLocs.map((l) => l.city).join(', ')}`}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowCreateLocationDropdown((prev) => !prev)}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            padding: '10px 16px',
+                            borderRadius: '12px',
+                            border: '1px solid rgba(99, 102, 241, 0.35)',
+                            background: selectedLocs.length > 0 ? 'rgba(34, 197, 94, 0.12)' : 'rgba(99, 102, 241, 0.12)',
+                            color: selectedLocs.length > 0 ? '#22c55e' : 'var(--primary)',
+                            fontWeight: 700,
+                            fontSize: '13px',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <MapPin size={15} />
+                          <span>{buttonLabel}</span>
+                          <ChevronDown size={15} style={{ transform: showCreateLocationDropdown ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s' }} />
+                        </button>
+                      </div>
+
+                      {showCreateLocationDropdown && (
+                        <div style={{
+                          marginTop: '14px',
+                          background: 'var(--card-bg)',
+                          border: '1px solid var(--glass-border)',
+                          borderRadius: '14px',
+                          overflow: 'hidden',
+                          maxHeight: '240px',
+                          overflowY: 'auto'
+                        }}>
+                          {/* Select All Checkbox */}
+                          <label style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            padding: '11px 14px',
+                            borderBottom: '1px solid var(--glass-border)',
+                            background: allSelected ? 'rgba(99, 102, 241, 0.08)' : 'transparent',
+                            cursor: 'pointer',
+                            fontWeight: 700,
+                            fontSize: '13px',
+                            color: 'var(--text-main)'
+                          }}>
+                            <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                              <input
+                                type="checkbox"
+                                checked={allSelected}
+                                onChange={toggleAllCreateLocations}
+                                style={{ width: '16px', height: '16px', accentColor: '#6366f1', cursor: 'pointer' }}
+                              />
+                              <span>Select All Locations</span>
+                            </span>
+                            <span style={{ fontSize: '11px', color: 'var(--text-dim)', fontWeight: 600 }}>
+                              {selectedLocs.length} / {locations.length} selected
+                            </span>
+                          </label>
+
+                          {/* Individual Location Checkboxes */}
+                          {locations.length === 0 ? (
+                            <div style={{ padding: '14px', fontSize: '12px', color: 'var(--text-dim)', textAlign: 'center' }}>
+                              No locations available
+                            </div>
+                          ) : (
+                            locations.map((loc) => {
+                              const checked = selectedIds.includes(String(loc._id));
+                              return (
+                                <label
+                                  key={loc._id}
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    padding: '10px 14px',
+                                    borderBottom: '1px solid var(--glass-border)',
+                                    background: checked ? 'rgba(34, 197, 94, 0.06)' : 'transparent',
+                                    cursor: 'pointer',
+                                    fontSize: '13px',
+                                    color: 'var(--text-main)'
+                                  }}
+                                >
+                                  <span style={{ display: 'flex', alignItems: 'center', gap: '10px', fontWeight: checked ? 700 : 500 }}>
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() => toggleCreateLocation(loc._id)}
+                                      style={{ width: '16px', height: '16px', accentColor: '#22c55e', cursor: 'pointer' }}
+                                    />
+                                    <span>
+                                      {loc.city}{loc.state ? `, ${loc.state}` : ''}
+                                    </span>
+                                  </span>
+                                  <span style={{ fontSize: '11px', fontFamily: 'monospace', color: 'var(--text-dim)' }}>
+                                    {loc.dbName || loc.name}
+                                  </span>
+                                </label>
+                              );
+                            })
+                          )}
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
+                  );
+                })()}
 
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                   <button type="submit" className="btn-primary" style={{ padding: '0 32px' }} disabled={loading}>
