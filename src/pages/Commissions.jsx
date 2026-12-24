@@ -166,6 +166,7 @@ const Commissions = () => {
 
       // Clear memory cache for commissions and minimum billing
       clearApiCache('/commissions');
+      clearApiCache('/products');
 
       // If backend returns validated values, sync state
       if (res.data?.minimumBillAmountB2B !== undefined && !isGlobalMinBill) {
@@ -297,6 +298,7 @@ const Commissions = () => {
         commissions: []
       });
       clearApiCache('/commissions');
+      clearApiCache('/products');
       setCommissionsList([]);
       setSelectedCategory(null);
       toast.success(`All commission rules deleted for "${selectedCategory.name}".`);
@@ -322,6 +324,7 @@ const Commissions = () => {
       toast.loading(`Deleting ${ruleToDelete.unit} commission...`, { id: 'del-comm' });
       await api.put(`/commissions/category/${category._id}`, { commissions: updated });
       clearApiCache('/commissions');
+      clearApiCache('/products');
       toast.success(`Commission rule for "${ruleToDelete.unit}" deleted.`, { id: 'del-comm' });
       await fetchCategories(true);
     } catch (err) {
@@ -337,6 +340,7 @@ const Commissions = () => {
         commissions: commissionsList
       });
       clearApiCache('/commissions');
+      clearApiCache('/products');
       setSelectedCategory(null);
       toast.success('Commission settings saved successfully!');
       await fetchCategories(true);

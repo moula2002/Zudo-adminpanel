@@ -166,33 +166,35 @@ const Products = () => {
     const sellerPricePerProductUnit = rawSellerPrice > 0 ? rawSellerPrice : 0;
     const sellerPricePerBaseUnit = sellerBasePrice;
 
-    // 2. Admin Commission Per Base Unit (e.g. ₹2 / KG)
-    let commType = product.commissionType || 'flat';
-    let adminCommissionPerBaseUnit = 0;
-    if (Number(product.adminCommissionPerBaseUnit) > 0) {
-      adminCommissionPerBaseUnit = Number(product.adminCommissionPerBaseUnit);
-    } else if (Number(product.commissionRate) > 0) {
-      adminCommissionPerBaseUnit = Number(product.commissionRate);
-    } else if (Number(product.commissionValue) > 0) {
-      adminCommissionPerBaseUnit = Number(product.commissionValue);
-    } else if (Array.isArray(commissions) && commissions.length > 0) {
-      const pCatId = product.categoryId?._id || product.categoryId;
-      const pMeas = String(product.measurementBasis || product.measurementUnit || '').trim().toLowerCase();
-      const pUnit = String(product.packagingType || product.unit || '').trim().toLowerCase();
-      const catComms = commissions.filter(c => {
-        const cCatId = c.categoryId?._id || c.categoryId;
-        return String(cCatId) === String(pCatId) && c.commissionStatus !== 'Inactive';
-      });
-      const matchedRule =
-        catComms.find(c => String(c.unit || '').trim().toLowerCase() === pMeas && (!c.pincode || String(c.pincode).toLowerCase() === 'all')) ||
-        catComms.find(c => String(c.unit || '').trim().toLowerCase() === pMeas) ||
-        catComms.find(c => String(c.unit || '').trim().toLowerCase() === pUnit) ||
-        catComms[0];
-      if (matchedRule) {
-        commType = matchedRule.commissionType || commType;
-        adminCommissionPerBaseUnit = Number(matchedRule.commissionValue) || 0;
-      }
-    }
+    // 2. Admin Commission Per Base Unit (derived strictly from active category commission rules)
+    const pCatId = product.categoryId?._id || product.categoryId;
+    const pLocId = product.locationId?._id || product.locationId;
+    const pMeas = String(product.measurementBasis || product.measurementUnit || '').trim().toLowerCase();
+    const pUnit = String(product.packagingType || product.unit || '').trim().toLowerCase();
+    const pPin = String(product.pincode || product.sellerPincode || '').trim().toLowerCase();
+
+    const catComms = Array.isArray(commissions)
+      ? commissions.filter(c => {
+          const cCatId = c.categoryId?._id || c.categoryId;
+          const cLocId = c.locationId?._id || c.locationId;
+          const sameLoc = !cLocId || !pLocId || String(cLocId) === String(pLocId);
+          return pCatId && String(cCatId) === String(pCatId) && c.commissionStatus !== 'Inactive' && sameLoc;
+        })
+      : [];
+
+    const matchedRule =
+      (pPin && pMeas ? catComms.find(c => String(c.unit || '').trim().toLowerCase() === pMeas && String(c.pincode || '').trim().toLowerCase() === pPin) : null) ||
+      (pMeas ? catComms.find(c => String(c.unit || '').trim().toLowerCase() === pMeas && (!c.pincode || String(c.pincode).trim().toLowerCase() === 'all')) : null) ||
+      (pMeas ? catComms.find(c => String(c.unit || '').trim().toLowerCase() === pMeas) : null) ||
+      (pPin && pUnit ? catComms.find(c => String(c.unit || '').trim().toLowerCase() === pUnit && String(c.pincode || '').trim().toLowerCase() === pPin) : null) ||
+      (pUnit ? catComms.find(c => String(c.unit || '').trim().toLowerCase() === pUnit && (!c.pincode || String(c.pincode).trim().toLowerCase() === 'all')) : null) ||
+      (pUnit ? catComms.find(c => String(c.unit || '').trim().toLowerCase() === pUnit) : null) ||
+      catComms.find(c => !c.pincode || String(c.pincode).trim().toLowerCase() === 'all') ||
+      catComms[0] ||
+      null;
+
+    const commType = matchedRule?.commissionType === 'percentage' ? 'percentage' : 'flat';
+    const adminCommissionPerBaseUnit = matchedRule ? (Number(matchedRule.commissionValue) || 0) : 0;
     const isFlat = commType === 'flat';
 
     // Calculate Per-Unit Commission (e.g. ₹2 / KG)
@@ -300,7 +302,7 @@ const Products = () => {
 
       // Aliases for compatibility
       sellerUnitPrice: sellerPricePerProductUnit,
-      commissionType: product.commissionType || 'flat',
+      commissionType: commType,
       commissionRate: adminCommissionPerBaseUnit,
       unitCommission: commissionPerProductUnit,
       subtotal: customerUnitBasePrice,
@@ -376,12 +378,18 @@ const Products = () => {
             }
           }
           
-          const expectedComm = adminRate > 0 && vUnitSize > 0 ? Math.round(adminRate * vUnitSize * 100) / 100 : 0;
+          const isFlatVar = productInfo ? productInfo.isFlat : true;
+          const expectedComm = adminRate > 0
+            ? (isFlatVar
+                ? (vUnitSize > 0 ? Math.round(adminRate * vUnitSize * 100) / 100 : 0)
+                : (vSeller !== undefined ? Math.round((Number(vSeller) * adminRate / 100) * 100) / 100 : 0))
+            : 0;
           vComm = expectedComm;
           if (vSeller !== undefined) {
             const base = Number(vSeller) + Number(vComm);
             const gstRate = productInfo ? productInfo.gstPercent : 0;
-            const gst = gstRate > 0 ? Math.round(base * (gstRate / 100) * 100) / 100 : 0;
+            const isIncl = productInfo ? productInfo.isGstInclusive : false;
+            const gst = gstRate > 0 && !isIncl ? Math.round(base * (gstRate / 100) * 100) / 100 : 0;
             vCust = Math.round((base + gst) * 100) / 100;
           }
           const vStock = v.stock;
