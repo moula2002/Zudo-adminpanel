@@ -35,7 +35,8 @@ const Sales = () => {
     deliveryStatus: 'All'
   });
   const currentUser = JSON.parse(localStorage.getItem('zudo_admin_user') || '{}');
-  const currentLocId = localStorage.getItem('zudo_admin_location') || currentUser.locationId || '';
+  const rawLocId = localStorage.getItem('zudo_admin_location') || currentUser.locationId || '';
+  const currentLocId = rawLocId === 'global' ? '' : rawLocId;
 
   const [createData, setCreateData] = useState({
     name: '', email: '', phone: '', password: '', role: 'sales',

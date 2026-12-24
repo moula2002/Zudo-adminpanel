@@ -116,14 +116,15 @@ function RequestList({ locationId }) {
 
   async function confirmReview(note) {
     if (saving) return;
-    const { row: { customer, request }, action } = review;
+    const { row, action } = review;
+    const { customer, request } = row;
     setSaving(true);
     setSaveError('');
 
     try {
       const payload = action === 'reject' && note ? { action, note } : { action };
       await api.put(`${requestsUrl}/${customer._id}/${request._id}`, payload, {
-        headers: { 'x-location': locationId },
+        headers: { 'x-location': row.locationId || locationId },
       });
       toast.success(action === 'approve' ? 'Address request approved.' : 'Address request rejected.');
     } catch (error) {
@@ -168,6 +169,7 @@ function RequestList({ locationId }) {
               <thead>
                 <tr>
                   <th scope="col">Customer</th>
+                  {locationId === 'global' && <th scope="col">Branch</th>}
                   <th scope="col">Current approved address</th>
                   <th scope="col">Proposed address</th>
                   <th scope="col">Requested at</th>
@@ -179,6 +181,7 @@ function RequestList({ locationId }) {
                 {data.requests.map(row => (
                   <tr key={row.request._id}>
                     <th scope="row">{customerName(row.customer)}</th>
+                    {locationId === 'global' && <td>{row.locationName || 'Global'}</td>}
                     <td><Address address={row.address} /></td>
                     <td><Address address={row.request.proposedAddress} emptyText="Address unavailable." /></td>
                     <td><time dateTime={row.request.requestedAt}>{dateFormat.format(new Date(row.request.requestedAt))}</time></td>
@@ -218,17 +221,14 @@ function RequestList({ locationId }) {
 
 export default function B2BDeliveryAddressRequests() {
   const admin = JSON.parse(localStorage.getItem('zudo_admin_user') || '{}');
-  const locationId = localStorage.getItem('zudo_admin_location') || admin.locationId;
+  const locationId = localStorage.getItem('zudo_admin_location') || admin.locationId || 'global';
   const canReview = canReviewB2BDeliveryAddresses(admin);
 
   return (
     <section className="address-requests" aria-labelledby="address-requests-title">
       <h1 id="address-requests-title">B2B Delivery Address Requests</h1>
       {!canReview && <p role="alert">You don’t have permission to review B2B delivery addresses.</p>}
-      {canReview && (!locationId || locationId === 'global') && (
-        <p>Select a branch to review its B2B delivery address requests.</p>
-      )}
-      {canReview && locationId && locationId !== 'global' && <RequestList key={locationId} locationId={locationId} />}
+      {canReview && <RequestList key={locationId} locationId={locationId} />}
     </section>
   );
 }
