@@ -24,6 +24,8 @@ const Products = () => {
   const [selectedBranch, setSelectedBranch] = useState('all');
   const [selectedPincode, setSelectedPincode] = useState('');
   const [commissionFilter, setCommissionFilter] = useState('all'); // 'all' | 'with' | 'without'
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
   const [deleteModalData, setDeleteModalData] = useState({ show: false, productId: null, productName: '' });
   const [simulatorProduct, setSimulatorProduct] = useState(null);
   const [simQty, setSimQty] = useState(1);
@@ -64,45 +66,61 @@ const Products = () => {
     return [];
   };
 
+  // Fetch static metadata (categories, locations, commissions) once and on socket refresh / branch switch
   useEffect(() => {
-    const fetchData = async () => {
+    let cancelled = false;
+    const commParams = activeBranchForPincodes ? { locationId: activeBranchForPincodes } : {};
+    Promise.allSettled([
+      api.get('/categories', refreshFlag > 0 ? { skipCache: true } : {}),
+      api.get('/commissions', {
+        ...(refreshFlag > 0 ? { skipCache: true } : {}),
+        ...(Object.keys(commParams).length > 0 ? { params: commParams } : {})
+      }),
+      api.get('/locations/active')
+    ]).then(([catRes, commRes, locRes]) => {
+      if (cancelled) return;
+      if (catRes.status === 'fulfilled') {
+        const rawCats = Array.isArray(catRes.value.data) ? catRes.value.data : [];
+        const uniqMap = new Map();
+        rawCats.forEach(c => { if (c?._id && !uniqMap.has(String(c._id))) uniqMap.set(String(c._id), c); });
+        setCategories(Array.from(uniqMap.values()));
+      }
+      if (commRes.status === 'fulfilled') {
+        const raw = commRes.value.data;
+        setCommissions(Array.isArray(raw) ? raw : (raw?.commissions || raw?.data || []));
+      }
+      if (locRes.status === 'fulfilled' && Array.isArray(locRes.value.data)) {
+        setLocations(locRes.value.data);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [refreshFlag, activeBranchForPincodes]);
+
+  // Fetch products independently (cached per pincode for instant switching)
+  useEffect(() => {
+    let cancelled = false;
+    const fetchProductsOnly = async () => {
+      if (products.length === 0) setLoading(true);
       try {
         const prodOpts = {
-          skipCache: true,
-          ...(selectedPincode ? { headers: { 'x-pincode': selectedPincode } } : {})
+          ...(refreshFlag > 0 ? { skipCache: true } : {}),
+          ...(selectedPincode ? { params: { pincode: selectedPincode }, headers: { 'x-pincode': selectedPincode } } : {})
         };
-        const commParams = activeBranchForPincodes ? { locationId: activeBranchForPincodes } : {};
-        const [prodRes, catRes, commRes, locRes] = await Promise.allSettled([
-          api.get('/products', prodOpts),
-          api.get('/categories', { skipCache: true }),
-          api.get('/commissions', {
-            skipCache: true,
-            ...(Object.keys(commParams).length > 0 ? { params: commParams } : {})
-          }),
-          api.get('/locations/active', { skipCache: true })
-        ]);
-        if (prodRes.status === 'fulfilled') setProducts(prodRes.value.data || []);
-        if (catRes.status === 'fulfilled') {
-          const rawCats = Array.isArray(catRes.value.data) ? catRes.value.data : [];
-          const uniqMap = new Map();
-          rawCats.forEach(c => { if (c?._id && !uniqMap.has(String(c._id))) uniqMap.set(String(c._id), c); });
-          setCategories(Array.from(uniqMap.values()));
-        }
-        if (commRes.status === 'fulfilled') {
-          const raw = commRes.value.data;
-          setCommissions(Array.isArray(raw) ? raw : (raw?.commissions || raw?.data || []));
-        }
-        if (locRes.status === 'fulfilled' && Array.isArray(locRes.value.data)) {
-          setLocations(locRes.value.data);
-        }
+        const res = await api.get('/products', prodOpts);
+        if (!cancelled) setProducts(res.data || []);
       } catch (error) {
-        console.error("Error fetching data", error);
+        console.error("Error fetching products", error);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
-    fetchData();
-  }, [refreshFlag, selectedPincode, activeBranchForPincodes]);
+    fetchProductsOnly();
+    return () => { cancelled = true; };
+  }, [refreshFlag, selectedPincode]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, selectedCategory, selectedSeller, selectedBranch, selectedPincode, commissionFilter, itemsPerPage]);
 
   const uniqueSellers = Array.from(new Set(products.map(p => p.sellerName || 'Zudo Official')));
 
@@ -401,6 +419,11 @@ const Products = () => {
     return true;
   });
   const filteredProducts = filteredProductsWithInfo.map(x => x.product);
+  const totalPages = Math.max(1, Math.ceil(filteredProductsWithInfo.length / itemsPerPage));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const pageStartIndex = (safeCurrentPage - 1) * itemsPerPage;
+  const pageEndIndex = pageStartIndex + itemsPerPage;
+  const paginatedProductsWithInfo = filteredProductsWithInfo.slice(pageStartIndex, pageEndIndex);
 
   const exportProducts = () => {
     const exportData = filteredProducts.map(product => {
@@ -703,6 +726,7 @@ const Products = () => {
       </div>
 
       <div className="glass-card" style={{ borderRadius: '24px', overflow: 'hidden' }}>
+        <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
           <thead>
             <tr style={{ borderBottom: '1px solid var(--glass-border)', background: 'var(--card-bg)' }}>
@@ -721,15 +745,15 @@ const Products = () => {
           <tbody>
             {loading ? (
               <tr><td colSpan="10" style={{ padding: '48px', textAlign: 'center' }}><Loader2 className="animate-spin" style={{ margin: '0 auto' }} /></td></tr>
-            ) : filteredProductsWithInfo.length === 0 ? (
+            ) : paginatedProductsWithInfo.length === 0 ? (
               <tr><td colSpan="10" style={{ padding: '48px', textAlign: 'center', color: 'var(--text-dim)' }}>No products found matching your search or filter.</td></tr>
-            ) : filteredProductsWithInfo.map(({ product, info, hasCommission }) => {
+            ) : paginatedProductsWithInfo.map(({ product, info, hasCommission }) => {
               const productBranches = getProductBranches(product);
               return (
                 <tr key={product._id} style={{ borderBottom: '1px solid var(--glass-border)' }}>
                   <td style={{ padding: '16px 24px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <img src={getFullUrl(product.imageUrl)} onError={(e) => { e.target.onerror = null; e.target.src = 'https://placehold.co/40x40?text=No+Image'; }} alt="" style={{ width: '40px', height: '40px', borderRadius: '8px', objectFit: 'cover' }} />
+                      <img src={getFullUrl(product.imageUrl)} loading="lazy" onError={(e) => { e.target.onerror = null; e.target.src = 'https://placehold.co/40x40?text=No+Image'; }} alt="" style={{ width: '40px', height: '40px', borderRadius: '8px', objectFit: 'cover' }} />
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                           <span style={{ fontWeight: 600 }}>{product.name}</span>
@@ -924,6 +948,117 @@ const Products = () => {
             })}
           </tbody>
         </table>
+        </div>
+
+        {/* Pagination Bar */}
+        {!loading && filteredProductsWithInfo.length > 0 && (
+          <div style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '12px',
+            padding: '16px 24px',
+            borderTop: '1px solid var(--glass-border)',
+            background: 'var(--card-bg)'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '13px', color: 'var(--text-dim)', fontWeight: 600 }}>
+                Showing {pageStartIndex + 1}–{Math.min(pageEndIndex, filteredProductsWithInfo.length)} of {filteredProductsWithInfo.length} products
+              </span>
+              <select
+                className="input-field"
+                value={itemsPerPage}
+                onChange={(e) => setItemsPerPage(Number(e.target.value))}
+                style={{ width: 'auto', padding: '6px 12px', fontSize: '12px', cursor: 'pointer' }}
+              >
+                <option value={10}>10 / page</option>
+                <option value={20}>20 / page</option>
+                <option value={50}>50 / page</option>
+                <option value={100}>100 / page</option>
+              </select>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                disabled={safeCurrentPage <= 1}
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  border: '1px solid var(--glass-border)',
+                  background: 'var(--input-bg)',
+                  color: safeCurrentPage <= 1 ? 'var(--text-dim)' : 'var(--text-main)',
+                  cursor: safeCurrentPage <= 1 ? 'not-allowed' : 'pointer',
+                  opacity: safeCurrentPage <= 1 ? 0.5 : 1
+                }}
+              >
+                Previous
+              </button>
+
+              {(() => {
+                const pages = [];
+                if (totalPages <= 7) {
+                  for (let i = 1; i <= totalPages; i++) pages.push(i);
+                } else {
+                  pages.push(1);
+                  if (safeCurrentPage > 3) pages.push('left-ellipsis');
+                  const start = Math.max(2, safeCurrentPage - 1);
+                  const end = Math.min(totalPages - 1, safeCurrentPage + 1);
+                  for (let i = start; i <= end; i++) pages.push(i);
+                  if (safeCurrentPage < totalPages - 2) pages.push('right-ellipsis');
+                  pages.push(totalPages);
+                }
+                return pages.map((p, idx) =>
+                  typeof p === 'string' ? (
+                    <span key={`${p}-${idx}`} style={{ padding: '0 6px', color: 'var(--text-dim)', fontSize: '12px' }}>...</span>
+                  ) : (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setCurrentPage(p)}
+                      style={{
+                        minWidth: '32px',
+                        height: '32px',
+                        borderRadius: '8px',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        border: p === safeCurrentPage ? '1px solid var(--primary)' : '1px solid var(--glass-border)',
+                        background: p === safeCurrentPage ? 'var(--primary)' : 'var(--input-bg)',
+                        color: p === safeCurrentPage ? '#ffffff' : 'var(--text-main)',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {p}
+                    </button>
+                  )
+                );
+              })()}
+
+              <button
+                type="button"
+                disabled={safeCurrentPage >= totalPages}
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  border: '1px solid var(--glass-border)',
+                  background: 'var(--input-bg)',
+                  color: safeCurrentPage >= totalPages ? 'var(--text-dim)' : 'var(--text-main)',
+                  cursor: safeCurrentPage >= totalPages ? 'not-allowed' : 'pointer',
+                  opacity: safeCurrentPage >= totalPages ? 0.5 : 1
+                }}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Quantity-Based Commission Breakdown Simulator Modal */}

@@ -1492,8 +1492,8 @@ const Commissions = () => {
 
                 {existingMatchesForUnit.length > 0 ? (
                   <div style={{
-                    background: 'rgba(239, 68, 68, 0.08)',
-                    border: '1px solid rgba(239, 68, 68, 0.25)',
+                    background: 'rgba(16, 185, 129, 0.12)',
+                    border: '1px solid rgba(16, 185, 129, 0.35)',
                     borderRadius: '12px',
                     padding: '12px',
                     display: 'flex',
@@ -1502,11 +1502,11 @@ const Commissions = () => {
                     marginTop: '4px'
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '4px' }}>
-                      <span style={{ fontSize: '12px', fontWeight: 700, color: '#ef4444' }}>
+                      <span style={{ fontSize: '12px', fontWeight: 700, color: '#000000' }}>
                         Rule Exists for {selectedUnitName.toUpperCase()} on {existingMatchesForUnit.length} selected pincode(s)
                       </span>
                       {existingMatchesForUnit.length === 1 && (
-                        <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-main)' }}>
+                        <span style={{ fontSize: '11px', fontWeight: 800, color: '#000000' }}>
                           Current: {existingMatchesForUnit[0].commissionType === 'percentage' 
                             ? `${existingMatchesForUnit[0].commissionValue}%` 
                             : `₹${existingMatchesForUnit[0].commissionValue} / ${existingMatchesForUnit[0].unit.toUpperCase()}`}
