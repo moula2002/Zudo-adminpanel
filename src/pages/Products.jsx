@@ -572,13 +572,6 @@ const Products = () => {
           >
             <Download size={18} /> Export
           </button>
-          <button
-            className="btn-primary"
-            style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
-            onClick={() => navigate('/add-product')}
-          >
-            <Plus size={18} /> Add New Product
-          </button>
         </div>
       </div>
 
