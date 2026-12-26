@@ -1,12 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import api, { uploadApi } from '../utils/api';
-import { Package, ArrowLeft, Loader2, Image as ImageIcon, FileText, CheckCircle, Plus, Trash2 } from 'lucide-react';
+import api, { uploadApi, clearApiCache } from '../utils/api';
+import { Package, ArrowLeft, Loader2, Image as ImageIcon, FileText, CheckCircle, Plus, Trash2, MapPin } from 'lucide-react';
 
 const AddProduct = () => {
   const navigate = useNavigate();
+  const storedLoc = localStorage.getItem('zudo_admin_location') || 'global';
+  const isGlobalMode = !storedLoc || storedLoc === 'global';
+
   const [categories, setCategories] = useState([]);
   const [sellers, setSellers] = useState([]);
+  const [locations, setLocations] = useState([]);
+  const [selectedLocationIds, setSelectedLocationIds] = useState([]);
   const [loadingData, setLoadingData] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -40,12 +45,20 @@ const AddProduct = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [cats, sells] = await Promise.all([
-          api.get('/categories'),
-          api.get('/sellers')
+        const [cats, sells, locs] = await Promise.all([
+          api.get('/categories', { skipCache: true }),
+          api.get('/sellers', { skipCache: true }),
+          api.get('/locations/active', { skipCache: true })
         ]);
-        setCategories(cats.data);
-        setSellers(sells.data);
+        const uniqCats = Array.from(new Map((cats.data || []).map(c => [String(c._id), c])).values());
+        const uniqSells = Array.from(new Map((sells.data || []).map(s => [String(s._id), s])).values());
+        const activeLocs = Array.isArray(locs.data) ? locs.data : [];
+        setCategories(uniqCats);
+        setSellers(uniqSells);
+        setLocations(activeLocs);
+        if (isGlobalMode) {
+          setSelectedLocationIds(activeLocs.map(l => String(l._id)));
+        }
       } catch (err) {
         console.error('Failed to fetch required data', err);
         setError('Failed to load categories or sellers');
@@ -54,7 +67,7 @@ const AddProduct = () => {
       }
     };
     fetchData();
-  }, []);
+  }, [isGlobalMode]);
 
   // Filter subcategories based on selected category
   const selectedCategory = categories.find(c => c._id === formData.categoryId);
@@ -151,6 +164,17 @@ const AddProduct = () => {
           };
         });
 
+      if (isGlobalMode) {
+        if (selectedLocationIds.length === 0) {
+          setError('Please select at least one branch location.');
+          setSubmitting(false);
+          return;
+        }
+        const allSelected = locations.length > 0 && selectedLocationIds.length === locations.length;
+        data.append('locationIds', JSON.stringify(selectedLocationIds));
+        data.append('allBranches', String(allSelected));
+      }
+
       data.append('priceTiers', JSON.stringify(priceTiers.filter(t => t.minQty && t.price)));
       data.append('b2c', JSON.stringify(formattedB2c));
       data.append('b2b', JSON.stringify(formattedB2b));
@@ -159,6 +183,7 @@ const AddProduct = () => {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
 
+      clearApiCache('/products');
       navigate('/products');
     } catch (err) {
       console.error(err);
@@ -245,6 +270,55 @@ const AddProduct = () => {
               </select>
             </div>
           </div>
+          {isGlobalMode && locations.length > 0 && (
+            <div style={{ marginTop: '16px', padding: '14px', borderRadius: '14px', background: 'rgba(99, 102, 241, 0.05)', border: '1px solid rgba(99, 102, 241, 0.18)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                <label style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <MapPin size={15} color="#6366f1" /> Show Product in Branches *
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setSelectedLocationIds(
+                    selectedLocationIds.length === locations.length ? [] : locations.map(l => String(l._id))
+                  )}
+                  style={{ background: 'transparent', border: 'none', color: '#6366f1', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  {selectedLocationIds.length === locations.length ? 'Clear All' : `Select All (${locations.length})`}
+                </button>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                {locations.map(loc => {
+                  const idStr = String(loc._id);
+                  const checked = selectedLocationIds.includes(idStr);
+                  return (
+                    <label key={loc._id} style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '6px 12px',
+                      borderRadius: '8px',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      background: checked ? 'rgba(99, 102, 241, 0.14)' : 'var(--input-bg)',
+                      border: checked ? '1px solid rgba(99, 102, 241, 0.4)' : '1px solid var(--glass-border)',
+                      color: checked ? '#6366f1' : 'var(--text-main)'
+                    }}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => setSelectedLocationIds(prev =>
+                          prev.includes(idStr) ? prev.filter(id => id !== idStr) : [...prev, idStr]
+                        )}
+                        style={{ accentColor: '#6366f1' }}
+                      />
+                      <span>{loc.city}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         <hr style={{ border: 'none', borderTop: '1px solid var(--glass-border)' }} />

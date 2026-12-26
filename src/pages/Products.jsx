@@ -1,40 +1,97 @@
 import toast from 'react-hot-toast';
 import React, { useState, useEffect } from 'react';
-import api from '../utils/api';
+import api, { clearApiCache } from '../utils/api';
 import { getFullUrl } from '../utils/media_utils';
-import { Package, EyeOff, Search, Tag, Loader2, Plus, Filter, Download, Trash2, Calculator, X, Info } from 'lucide-react';
+import { Package, EyeOff, Search, Tag, Loader2, Plus, Filter, Download, Trash2, Calculator, X, Info, MapPin } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { useNavigate } from 'react-router-dom';
 import { useSocket } from '../context/SocketContext';
 
 const Products = () => {
   const navigate = useNavigate();
+  const storedLoc = localStorage.getItem('zudo_admin_location') || 'global';
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [commissions, setCommissions] = useState([]);
+  const [locations, setLocations] = useState([]);
+  const [pincodes, setPincodes] = useState([]);
   const [loading, setLoading] = useState(true);
   const { refreshFlag } = useSocket();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [selectedSeller, setSelectedSeller] = useState('');
+  const [selectedBranch, setSelectedBranch] = useState('all');
+  const [selectedPincode, setSelectedPincode] = useState('');
   const [deleteModalData, setDeleteModalData] = useState({ show: false, productId: null, productName: '' });
   const [simulatorProduct, setSimulatorProduct] = useState(null);
   const [simQty, setSimQty] = useState(1);
 
+  const activeBranchForPincodes = selectedBranch !== 'all'
+    ? selectedBranch
+    : (storedLoc && storedLoc !== 'global' ? storedLoc : '');
+
+  useEffect(() => {
+    setSelectedPincode('');
+    setPincodes([]);
+    if (!activeBranchForPincodes) return;
+
+    let cancelled = false;
+    api.get(`/locations/${activeBranchForPincodes}/pincodes`, {
+      skipCache: true,
+      headers: { 'x-location': activeBranchForPincodes }
+    }).then(res => {
+      if (!cancelled && Array.isArray(res.data)) {
+        setPincodes(res.data.filter(p => p.isActive !== false && p.code));
+      }
+    }).catch(() => {
+      if (!cancelled) setPincodes([]);
+    });
+    return () => { cancelled = true; };
+  }, [activeBranchForPincodes]);
+
+  const getProductBranches = (product) => {
+    if (Array.isArray(product?.locations) && product.locations.length > 0) {
+      return product.locations.map(l => ({ id: String(l._id), city: l.city || l.name || '' })).filter(b => b.city);
+    }
+    if (product?.locationName) {
+      return [{ id: String(product.locationId || ''), city: product.locationName }];
+    }
+    if (product?.location?.city) {
+      return [{ id: String(product.location._id || product.locationId || ''), city: product.location.city }];
+    }
+    return [];
+  };
+
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [prodRes, catRes, commRes] = await Promise.allSettled([
-          api.get('/products', { skipCache: true }),
-          api.get('/categories'),
-          api.get('/commissions', { skipCache: true })
+        const prodOpts = {
+          skipCache: true,
+          ...(selectedPincode ? { headers: { 'x-pincode': selectedPincode } } : {})
+        };
+        const [prodRes, catRes, commRes, locRes] = await Promise.allSettled([
+          api.get('/products', prodOpts),
+          api.get('/categories', { skipCache: true }),
+          api.get('/commissions', {
+            skipCache: true,
+            ...(selectedPincode ? { params: { pincode: selectedPincode } } : {})
+          }),
+          api.get('/locations/active', { skipCache: true })
         ]);
         if (prodRes.status === 'fulfilled') setProducts(prodRes.value.data || []);
-        if (catRes.status === 'fulfilled') setCategories(catRes.value.data || []);
+        if (catRes.status === 'fulfilled') {
+          const rawCats = Array.isArray(catRes.value.data) ? catRes.value.data : [];
+          const uniqMap = new Map();
+          rawCats.forEach(c => { if (c?._id && !uniqMap.has(String(c._id))) uniqMap.set(String(c._id), c); });
+          setCategories(Array.from(uniqMap.values()));
+        }
         if (commRes.status === 'fulfilled') {
           const raw = commRes.value.data;
           setCommissions(Array.isArray(raw) ? raw : (raw?.commissions || raw?.data || []));
+        }
+        if (locRes.status === 'fulfilled' && Array.isArray(locRes.value.data)) {
+          setLocations(locRes.value.data);
         }
       } catch (error) {
         console.error("Error fetching data", error);
@@ -43,7 +100,7 @@ const Products = () => {
       }
     };
     fetchData();
-  }, [refreshFlag]);
+  }, [refreshFlag, selectedPincode]);
 
   const uniqueSellers = Array.from(new Set(products.map(p => p.sellerName || 'Zudo Official')));
 
@@ -51,7 +108,10 @@ const Products = () => {
     const matchesSearch = product.name.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesCategory = selectedCategory ? (product.categoryId?._id === selectedCategory || product.categoryId === selectedCategory) : true;
     const matchesSeller = selectedSeller ? (product.sellerName || 'Zudo Official') === selectedSeller : true;
-    return matchesSearch && matchesCategory && matchesSeller;
+    const matchesBranch = selectedBranch === 'all'
+      ? true
+      : getProductBranches(product).some(b => b.id === selectedBranch || b.city.toLowerCase() === selectedBranch.toLowerCase());
+    return matchesSearch && matchesCategory && matchesSeller && matchesBranch;
   });
 
   const openDeleteModal = (id, name) => {
@@ -166,32 +226,30 @@ const Products = () => {
     const sellerPricePerProductUnit = rawSellerPrice > 0 ? rawSellerPrice : 0;
     const sellerPricePerBaseUnit = sellerBasePrice;
 
-    // 2. Admin Commission Per Base Unit (derived strictly from active category commission rules)
+    // 2. Admin Commission Per Base Unit (strict location & exact pincode matching ONLY; ₹0 when unmatched)
     const pCatId = product.categoryId?._id || product.categoryId;
-    const pLocId = product.locationId?._id || product.locationId;
+    const pLocId = activeBranchForPincodes || product.locationId?._id || product.locationId;
     const pMeas = String(product.measurementBasis || product.measurementUnit || '').trim().toLowerCase();
     const pUnit = String(product.packagingType || product.unit || '').trim().toLowerCase();
-    const pPin = String(product.pincode || product.sellerPincode || '').trim().toLowerCase();
+    const activePin = String(selectedPincode || product.pincode || product.sellerPincode || '').trim().toLowerCase();
+    const hasExactPin = Boolean(activePin && activePin !== 'all');
 
-    const catComms = Array.isArray(commissions)
-      ? commissions.filter(c => {
-          const cCatId = c.categoryId?._id || c.categoryId;
-          const cLocId = c.locationId?._id || c.locationId;
-          const sameLoc = !cLocId || !pLocId || String(cLocId) === String(pLocId);
-          return pCatId && String(cCatId) === String(pCatId) && c.commissionStatus !== 'Inactive' && sameLoc;
-        })
-      : [];
+    let matchedRule = null;
+    if (hasExactPin && Array.isArray(commissions)) {
+      const catComms = commissions.filter(c => {
+        const cCatId = c.categoryId?._id || c.categoryId;
+        const cLocId = c.locationId?._id || c.locationId;
+        const cPin = String(c.pincode || '').trim().toLowerCase();
+        const sameLoc = !cLocId || !pLocId || String(cLocId) === String(pLocId);
+        return pCatId && String(cCatId) === String(pCatId) && c.commissionStatus !== 'Inactive' && sameLoc && cPin === activePin;
+      });
 
-    const matchedRule =
-      (pPin && pMeas ? catComms.find(c => String(c.unit || '').trim().toLowerCase() === pMeas && String(c.pincode || '').trim().toLowerCase() === pPin) : null) ||
-      (pMeas ? catComms.find(c => String(c.unit || '').trim().toLowerCase() === pMeas && (!c.pincode || String(c.pincode).trim().toLowerCase() === 'all')) : null) ||
-      (pMeas ? catComms.find(c => String(c.unit || '').trim().toLowerCase() === pMeas) : null) ||
-      (pPin && pUnit ? catComms.find(c => String(c.unit || '').trim().toLowerCase() === pUnit && String(c.pincode || '').trim().toLowerCase() === pPin) : null) ||
-      (pUnit ? catComms.find(c => String(c.unit || '').trim().toLowerCase() === pUnit && (!c.pincode || String(c.pincode).trim().toLowerCase() === 'all')) : null) ||
-      (pUnit ? catComms.find(c => String(c.unit || '').trim().toLowerCase() === pUnit) : null) ||
-      catComms.find(c => !c.pincode || String(c.pincode).trim().toLowerCase() === 'all') ||
-      catComms[0] ||
-      null;
+      matchedRule =
+        (pMeas ? catComms.find(c => String(c.unit || '').trim().toLowerCase() === pMeas) : null) ||
+        (pUnit ? catComms.find(c => String(c.unit || '').trim().toLowerCase() === pUnit) : null) ||
+        catComms[0] ||
+        null;
+    }
 
     const commType = matchedRule?.commissionType === 'percentage' ? 'percentage' : 'flat';
     const adminCommissionPerBaseUnit = matchedRule ? (Number(matchedRule.commissionValue) || 0) : 0;
@@ -316,8 +374,10 @@ const Products = () => {
   const exportProducts = () => {
     const exportData = filteredProducts.map(product => {
       const info = getProductPricingInfo(product);
+      const branchLabel = getProductBranches(product).map(b => b.city).join(', ') || 'All / Default';
       return {
         ID: product._id,
+        'Branch': branchLabel,
         'Product Name': product.name,
         'Seller': product.sellerName || 'Zudo Official',
         Category: product.categoryId?.name || product.categoryId,
@@ -463,6 +523,39 @@ const Products = () => {
               ))}
             </select>
           </div>
+          {locations.length > 0 && (
+            <div style={{ position: 'relative', width: '170px' }}>
+              <MapPin size={16} style={{ position: 'absolute', left: '12px', top: '14px', color: 'var(--text-dim)' }} />
+              <select
+                className="input-field"
+                style={{ paddingLeft: '36px', appearance: 'none' }}
+                value={selectedBranch}
+                onChange={(e) => setSelectedBranch(e.target.value)}
+              >
+                <option value="all">All Branches ({locations.length})</option>
+                {locations.map(loc => (
+                  <option key={loc._id} value={String(loc._id)}>{loc.city}</option>
+                ))}
+              </select>
+            </div>
+          )}
+          {activeBranchForPincodes && (
+            <div style={{ position: 'relative', width: '175px' }}>
+              <MapPin size={16} style={{ position: 'absolute', left: '12px', top: '14px', color: 'var(--text-dim)' }} />
+              <select
+                className="input-field"
+                style={{ paddingLeft: '36px', appearance: 'none' }}
+                value={selectedPincode}
+                disabled={pincodes.length === 0}
+                onChange={(e) => setSelectedPincode(e.target.value)}
+              >
+                <option value="">{pincodes.length === 0 ? 'No Pincodes' : 'No Pincode (₹0 Comm)'}</option>
+                {pincodes.map(pc => (
+                  <option key={pc.code} value={pc.code}>{pc.code}</option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
         <div style={{ display: 'flex', gap: '12px', alignItems: 'center', minWidth: 'max-content' }}>
           <button
@@ -494,6 +587,7 @@ const Products = () => {
           <thead>
             <tr style={{ borderBottom: '1px solid var(--glass-border)', background: 'var(--card-bg)' }}>
               <th style={{ padding: '16px 24px', color: 'var(--text-dim)', fontWeight: 600 }}>Product</th>
+              <th style={{ padding: '16px 24px', color: 'var(--text-dim)', fontWeight: 600 }}>Branch</th>
               <th style={{ padding: '16px 24px', color: 'var(--text-dim)', fontWeight: 600 }}>Seller</th>
               <th style={{ padding: '16px 24px', color: 'var(--text-dim)', fontWeight: 600 }}>Category</th>
               <th style={{ padding: '16px 24px', color: 'var(--text-dim)', fontWeight: 600 }}>Pricing Breakdown</th>
@@ -506,11 +600,12 @@ const Products = () => {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan="9" style={{ padding: '48px', textAlign: 'center' }}><Loader2 className="animate-spin" style={{ margin: '0 auto' }} /></td></tr>
+              <tr><td colSpan="10" style={{ padding: '48px', textAlign: 'center' }}><Loader2 className="animate-spin" style={{ margin: '0 auto' }} /></td></tr>
             ) : filteredProducts.length === 0 ? (
-              <tr><td colSpan="9" style={{ padding: '48px', textAlign: 'center', color: 'var(--text-dim)' }}>No products found matching your search or filter.</td></tr>
+              <tr><td colSpan="10" style={{ padding: '48px', textAlign: 'center', color: 'var(--text-dim)' }}>No products found matching your search or filter.</td></tr>
             ) : filteredProducts.map(product => {
               const info = getProductPricingInfo(product);
+              const productBranches = getProductBranches(product);
               return (
                 <tr key={product._id} style={{ borderBottom: '1px solid var(--glass-border)' }}>
                   <td style={{ padding: '16px 24px' }}>
@@ -540,6 +635,30 @@ const Products = () => {
                         <span style={{ fontSize: '11px', color: 'var(--text-dim)', fontFamily: 'monospace' }}>#{product._id.slice(-8).toUpperCase()}</span>
                       </div>
                     </div>
+                  </td>
+                  <td style={{ padding: '16px 24px' }}>
+                    {productBranches.length > 0 ? (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', maxWidth: '160px' }}>
+                        {productBranches.map((b, bIdx) => (
+                          <span key={`${b.id}-${bIdx}`} style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '3px',
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            padding: '3px 8px',
+                            borderRadius: '6px',
+                            background: 'rgba(99, 102, 241, 0.12)',
+                            color: 'var(--primary)',
+                            border: '1px solid rgba(99, 102, 241, 0.25)'
+                          }}>
+                            <MapPin size={10} /> {b.city}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <span style={{ fontSize: '12px', color: 'var(--text-dim)' }}>Global</span>
+                    )}
                   </td>
                   <td style={{ padding: '16px 24px' }}>
                     <div style={{ fontWeight: 600, color: 'var(--primary)' }}>
