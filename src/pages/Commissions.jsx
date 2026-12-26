@@ -900,7 +900,19 @@ const Commissions = () => {
       </div>
 
       {/* Location & Dynamic Pincode Selection Bar */}
-      <div className="glass-card" style={{ padding: '24px 32px', borderRadius: '28px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      <div style={{
+        padding: '24px 32px',
+        borderRadius: '28px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '16px',
+        background: 'var(--dropdown-bg, var(--bg-sidebar, #ffffff))',
+        border: '1px solid var(--glass-border)',
+        boxShadow: '0 4px 24px rgba(15, 23, 42, 0.05)',
+        position: 'relative',
+        zIndex: pincodeDropdownOpen ? 500 : 30,
+        overflow: 'visible'
+      }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
           <div>
             <h3 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
@@ -990,15 +1002,15 @@ const Commissions = () => {
             {pincodeDropdownOpen && selectedLocationId && pincodes.length > 0 && (
               <div style={{
                 position: 'absolute',
-                top: 'calc(100% + 6px)',
+                top: 'calc(100% + 8px)',
                 left: 0,
                 right: 0,
-                zIndex: 50,
-                background: 'var(--card-bg, #ffffff)',
-                border: '1px solid var(--glass-border)',
+                zIndex: 999,
+                background: 'var(--dropdown-bg, var(--bg-sidebar, #ffffff))',
+                border: '1px solid rgba(99, 102, 241, 0.25)',
                 borderRadius: '16px',
-                boxShadow: '0 20px 40px rgba(0, 0, 0, 0.22)',
-                padding: '12px',
+                boxShadow: '0 24px 48px rgba(15, 23, 42, 0.22)',
+                padding: '14px',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '10px'
@@ -1016,13 +1028,14 @@ const Commissions = () => {
                   />
                 </div>
 
-                {/* Select All / Clear Header */}
+                {/* Select All / Clear / Done Header */}
                 <div style={{
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   paddingBottom: '8px',
-                  borderBottom: '1px solid var(--glass-border)'
+                  borderBottom: '1px solid var(--glass-border)',
+                  gap: '8px'
                 }}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '12px', fontWeight: 700, color: 'var(--primary)' }}>
                     <input
@@ -1033,22 +1046,40 @@ const Commissions = () => {
                     />
                     <span>Select All ({allPincodeCodes.length})</span>
                   </label>
-                  {selectedPincodes.length > 0 && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    {selectedPincodes.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPincodes([])}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          color: '#ef4444',
+                          fontSize: '11px',
+                          fontWeight: 700,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Clear ({selectedPincodes.length})
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => setSelectedPincodes([])}
+                      onClick={() => setPincodeDropdownOpen(false)}
                       style={{
-                        background: 'transparent',
+                        background: 'var(--primary)',
+                        color: '#fff',
                         border: 'none',
-                        color: '#ef4444',
+                        borderRadius: '6px',
+                        padding: '4px 10px',
                         fontSize: '11px',
                         fontWeight: 700,
                         cursor: 'pointer'
                       }}
                     >
-                      Clear ({selectedPincodes.length})
+                      Done
                     </button>
-                  )}
+                  </div>
                 </div>
 
                 {/* Checkbox List */}
@@ -1100,7 +1131,7 @@ const Commissions = () => {
 
       {/* Grid of Categories */}
       {!selectedLocationId || selectedPincodes.length === 0 ? (
-        <div className="glass-card" style={{ padding: '48px 24px', borderRadius: '24px', textAlign: 'center', border: '1px dashed var(--glass-border)' }}>
+        <div className="glass-card" style={{ padding: '48px 24px', borderRadius: '24px', textAlign: 'center', border: '1px dashed var(--glass-border)', position: 'relative', zIndex: 1 }}>
           <MapPin size={36} style={{ color: '#6366f1', margin: '0 auto 12px', opacity: 0.85 }} />
           <h3 style={{ fontSize: '18px', fontWeight: 700, margin: '0 0 6px' }}>
             {!selectedLocationId
@@ -1120,14 +1151,14 @@ const Commissions = () => {
           </p>
         </div>
       ) : loading ? (
-        <div style={{ textAlign: 'center', padding: '64px' }}>
+        <div style={{ textAlign: 'center', padding: '64px', position: 'relative', zIndex: 1 }}>
           <Loader2 className="animate-spin text-primary" size={40} style={{ margin: '0 auto' }} />
           <p style={{ marginTop: '12px', color: 'var(--text-dim)' }}>
             Loading categories for {selectedLocationObj?.city} ({formatPincodeSelectionSummary(selectedPincodes)})...
           </p>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '24px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '24px', position: 'relative', zIndex: 1 }}>
           {categories.map(cat => (
             <div key={cat._id} className="glass-card" style={{ padding: '24px', borderRadius: '24px', position: 'relative', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '20px' }}>
               
