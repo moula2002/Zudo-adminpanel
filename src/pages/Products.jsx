@@ -525,24 +525,24 @@ const Products = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'nowrap', gap: '12px', overflowX: 'auto', paddingBottom: '8px' }}>
-        <div style={{ display: 'flex', gap: '12px', flexWrap: 'nowrap', minWidth: 'max-content' }}>
-          <div style={{ position: 'relative', width: '240px' }}>
-            <Search size={18} style={{ position: 'absolute', left: '12px', top: '12px', color: 'var(--text-dim)' }} />
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', paddingBottom: '4px' }}>
+        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center', flex: '1 1 auto' }}>
+          <div style={{ position: 'relative', flex: '1 1 220px', minWidth: '210px', maxWidth: '300px' }}>
+            <Search size={18} style={{ position: 'absolute', left: '12px', top: '12px', color: 'var(--text-dim)', pointerEvents: 'none' }} />
             <input
               type="text"
               placeholder="Search products by name..."
               className="input-field"
-              style={{ paddingLeft: '40px' }}
+              style={{ paddingLeft: '40px', width: '100%' }}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
-          <div style={{ position: 'relative', width: '160px' }}>
-            <Filter size={18} style={{ position: 'absolute', left: '12px', top: '12px', color: 'var(--text-dim)' }} />
+          <div style={{ position: 'relative', flex: '0 1 auto', minWidth: '175px' }}>
+            <Filter size={18} style={{ position: 'absolute', left: '12px', top: '12px', color: 'var(--text-dim)', pointerEvents: 'none' }} />
             <select
               className="input-field"
-              style={{ paddingLeft: '40px', appearance: 'none' }}
+              style={{ paddingLeft: '38px', paddingRight: '28px', width: 'auto', minWidth: '175px', maxWidth: '100%', appearance: 'auto' }}
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
             >
@@ -552,11 +552,11 @@ const Products = () => {
               ))}
             </select>
           </div>
-          <div style={{ position: 'relative', width: '160px' }}>
-            <Filter size={18} style={{ position: 'absolute', left: '12px', top: '12px', color: 'var(--text-dim)' }} />
+          <div style={{ position: 'relative', flex: '0 1 auto', minWidth: '175px' }}>
+            <Filter size={18} style={{ position: 'absolute', left: '12px', top: '12px', color: 'var(--text-dim)', pointerEvents: 'none' }} />
             <select
               className="input-field"
-              style={{ paddingLeft: '40px', appearance: 'none' }}
+              style={{ paddingLeft: '38px', paddingRight: '28px', width: 'auto', minWidth: '175px', maxWidth: '100%', appearance: 'auto' }}
               value={selectedSeller}
               onChange={(e) => setSelectedSeller(e.target.value)}
             >
@@ -567,11 +567,11 @@ const Products = () => {
             </select>
           </div>
           {activeBranchForPincodes && (
-            <div style={{ position: 'relative', width: '175px' }}>
-              <MapPin size={16} style={{ position: 'absolute', left: '12px', top: '14px', color: 'var(--text-dim)' }} />
+            <div style={{ position: 'relative', flex: '0 1 auto', minWidth: '245px' }}>
+              <MapPin size={16} style={{ position: 'absolute', left: '12px', top: '14px', color: 'var(--text-dim)', pointerEvents: 'none' }} />
               <select
                 className="input-field"
-                style={{ paddingLeft: '36px', appearance: 'none' }}
+                style={{ paddingLeft: '36px', paddingRight: '28px', width: 'auto', minWidth: '245px', maxWidth: '100%', appearance: 'auto' }}
                 value={selectedPincode}
                 disabled={pincodes.length === 0}
                 onChange={(e) => setSelectedPincode(e.target.value)}
@@ -586,7 +586,7 @@ const Products = () => {
             </div>
           )}
         </div>
-        <div style={{ display: 'flex', gap: '12px', alignItems: 'center', minWidth: 'max-content' }}>
+        <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexShrink: 0 }}>
           <button
             onClick={exportProducts}
             className="btn-primary"
@@ -675,7 +675,7 @@ const Products = () => {
             <span style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-dim)' }}>
               Pincodes with Commission:
             </span>
-            {configuredCommissionPincodes.slice(0, 8).map(pin => (
+            {configuredCommissionPincodes.map(pin => (
               <button
                 key={pin}
                 type="button"
@@ -703,16 +703,16 @@ const Products = () => {
         <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
           <thead>
             <tr style={{ borderBottom: '1px solid var(--glass-border)', background: 'var(--card-bg)' }}>
-              <th style={{ padding: '16px 24px', color: 'var(--text-dim)', fontWeight: 600 }}>Product</th>
-              <th style={{ padding: '16px 24px', color: 'var(--text-dim)', fontWeight: 600 }}>Branch</th>
-              <th style={{ padding: '16px 24px', color: 'var(--text-dim)', fontWeight: 600 }}>Seller</th>
-              <th style={{ padding: '16px 24px', color: 'var(--text-dim)', fontWeight: 600 }}>Category</th>
-              <th style={{ padding: '16px 24px', color: 'var(--text-dim)', fontWeight: 600 }}>Pricing Breakdown</th>
-              <th style={{ padding: '16px 24px', color: 'var(--text-dim)', fontWeight: 600 }}>B2B Size Value</th>
-              <th style={{ padding: '16px 24px', color: 'var(--text-dim)', fontWeight: 600 }}>GST %</th>
-              <th style={{ padding: '16px 24px', color: 'var(--text-dim)', fontWeight: 600 }}>B2C Size Value</th>
-              <th style={{ padding: '16px 24px', color: 'var(--text-dim)', fontWeight: 600 }}>Stock</th>
-              <th style={{ padding: '16px 24px', color: 'var(--text-dim)', fontWeight: 600 }}>Action</th>
+              <th style={{ padding: '12px 12px', color: 'var(--text-dim)', fontWeight: 600 }}>Product</th>
+              <th style={{ padding: '12px 12px', color: 'var(--text-dim)', fontWeight: 600 }}>Branch</th>
+              <th style={{ padding: '12px 12px', color: 'var(--text-dim)', fontWeight: 600 }}>Seller</th>
+              <th style={{ padding: '12px 12px', color: 'var(--text-dim)', fontWeight: 600 }}>Category</th>
+              <th style={{ padding: '12px 12px', color: 'var(--text-dim)', fontWeight: 600 }}>Pricing Breakdown</th>
+              <th style={{ padding: '12px 12px', color: 'var(--text-dim)', fontWeight: 600 }}>B2B Size Value</th>
+              <th style={{ padding: '12px 12px', color: 'var(--text-dim)', fontWeight: 600 }}>GST %</th>
+              <th style={{ padding: '12px 12px', color: 'var(--text-dim)', fontWeight: 600 }}>B2C Size Value</th>
+              <th style={{ padding: '12px 12px', color: 'var(--text-dim)', fontWeight: 600 }}>Stock</th>
+              <th style={{ padding: '12px 12px', color: 'var(--text-dim)', fontWeight: 600 }}>Action</th>
             </tr>
           </thead>
           <tbody>
@@ -724,7 +724,7 @@ const Products = () => {
               const productBranches = getProductBranches(product);
               return (
                 <tr key={product._id} style={{ borderBottom: '1px solid var(--glass-border)' }}>
-                  <td style={{ padding: '16px 24px' }}>
+                  <td style={{ padding: '12px 12px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                       <img src={getFullUrl(product.imageUrl)} loading="lazy" onError={(e) => { e.target.onerror = null; e.target.src = 'https://placehold.co/40x40?text=No+Image'; }} alt="" style={{ width: '40px', height: '40px', borderRadius: '8px', objectFit: 'cover' }} />
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
@@ -752,7 +752,7 @@ const Products = () => {
                       </div>
                     </div>
                   </td>
-                  <td style={{ padding: '16px 24px' }}>
+                  <td style={{ padding: '12px 12px' }}>
                     {productBranches.length > 0 ? (
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', maxWidth: '160px' }}>
                         {productBranches.map((b, bIdx) => (
@@ -776,7 +776,7 @@ const Products = () => {
                       <span style={{ fontSize: '12px', color: 'var(--text-dim)' }}>Global</span>
                     )}
                   </td>
-                  <td style={{ padding: '16px 24px' }}>
+                  <td style={{ padding: '12px 12px' }}>
                     <div style={{ fontWeight: 600, color: 'var(--primary)' }}>
                       {product.sellerName || 'Zudo Official'}
                     </div>
@@ -786,13 +786,13 @@ const Products = () => {
                       </span>
                     )}
                   </td>
-                  <td style={{ padding: '16px 24px' }}>
+                  <td style={{ padding: '12px 12px' }}>
                     <div style={{ display: 'flex', flexDirection: 'column' }}>
                       <span style={{ fontSize: '14px' }}>{product.categoryId?.name}</span>
                       <span style={{ fontSize: '11px', color: 'var(--text-dim)' }}>{product.subCategoryId?.name || 'No Subcategory'}</span>
                     </div>
                   </td>
-                  <td style={{ padding: '16px 24px', minWidth: '260px' }}>
+                  <td style={{ padding: '12px 12px', minWidth: '225px' }}>
                     <div style={{
                       display: 'flex',
                       flexDirection: 'column',
@@ -859,10 +859,10 @@ const Products = () => {
                       )}
                     </div>
                   </td>
-                  <td style={{ padding: '16px 24px', minWidth: '140px' }}>{renderVariants(product.b2b, product.measurementUnit || product.unit, product.packagingType || product.unit, info.adminCommissionPerBaseUnit, info)}</td>
-                  <td style={{ padding: '16px 24px' }}>{product.gstPercent || 0}%</td>
-                  <td style={{ padding: '16px 24px', minWidth: '130px' }}>{renderVariants(product.b2c, product.measurementUnit || product.unit, product.packagingType || product.unit, info.adminCommissionPerBaseUnit, info)}</td>
-                  <td style={{ padding: '16px 24px' }}>
+                  <td style={{ padding: '12px 12px', minWidth: '120px' }}>{renderVariants(product.b2b, product.measurementUnit || product.unit, product.packagingType || product.unit, info.adminCommissionPerBaseUnit, info)}</td>
+                  <td style={{ padding: '12px 12px' }}>{product.gstPercent || 0}%</td>
+                  <td style={{ padding: '12px 12px', minWidth: '120px' }}>{renderVariants(product.b2c, product.measurementUnit || product.unit, product.packagingType || product.unit, info.adminCommissionPerBaseUnit, info)}</td>
+                  <td style={{ padding: '12px 12px' }}>
                     <span style={{
                       padding: '4px 10px',
                       borderRadius: '8px',
@@ -875,7 +875,7 @@ const Products = () => {
                       {info.availableStock <= 0 ? 'Out of Stock (0)' : `${info.availableStock} packs`}
                     </span>
                   </td>
-                  <td style={{ padding: '16px 24px' }}>
+                  <td style={{ padding: '12px 12px' }}>
                     <div style={{ display: 'flex', gap: '8px' }}>
                       <button
                         onClick={() => {
@@ -931,7 +931,7 @@ const Products = () => {
             alignItems: 'center',
             flexWrap: 'wrap',
             gap: '12px',
-            padding: '16px 24px',
+            padding: '12px 12px',
             borderTop: '1px solid var(--glass-border)',
             background: 'var(--card-bg)'
           }}>
