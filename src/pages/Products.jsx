@@ -13,7 +13,6 @@ const Products = () => {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [commissions, setCommissions] = useState([]);
-  const [locations, setLocations] = useState([]);
   const [pincodes, setPincodes] = useState([]);
   const [loading, setLoading] = useState(true);
   const { refreshFlag } = useSocket();
@@ -21,7 +20,6 @@ const Products = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [selectedSeller, setSelectedSeller] = useState('');
-  const [selectedBranch, setSelectedBranch] = useState('all');
   const [selectedPincode, setSelectedPincode] = useState('');
   const [commissionFilter, setCommissionFilter] = useState('all'); // 'all' | 'with' | 'without'
   const [currentPage, setCurrentPage] = useState(1);
@@ -30,9 +28,7 @@ const Products = () => {
   const [simulatorProduct, setSimulatorProduct] = useState(null);
   const [simQty, setSimQty] = useState(1);
 
-  const activeBranchForPincodes = selectedBranch !== 'all'
-    ? selectedBranch
-    : (storedLoc && storedLoc !== 'global' ? storedLoc : '');
+  const activeBranchForPincodes = storedLoc && storedLoc !== 'global' ? storedLoc : '';
 
   useEffect(() => {
     setSelectedPincode('');
@@ -66,7 +62,7 @@ const Products = () => {
     return [];
   };
 
-  // Fetch static metadata (categories, locations, commissions) once and on socket refresh / branch switch
+  // Fetch static metadata (categories, commissions) once and on socket refresh / branch switch
   useEffect(() => {
     let cancelled = false;
     const commParams = activeBranchForPincodes ? { locationId: activeBranchForPincodes } : {};
@@ -75,9 +71,8 @@ const Products = () => {
       api.get('/commissions', {
         ...(refreshFlag > 0 ? { skipCache: true } : {}),
         ...(Object.keys(commParams).length > 0 ? { params: commParams } : {})
-      }),
-      api.get('/locations/active')
-    ]).then(([catRes, commRes, locRes]) => {
+      })
+    ]).then(([catRes, commRes]) => {
       if (cancelled) return;
       if (catRes.status === 'fulfilled') {
         const rawCats = Array.isArray(catRes.value.data) ? catRes.value.data : [];
@@ -88,9 +83,6 @@ const Products = () => {
       if (commRes.status === 'fulfilled') {
         const raw = commRes.value.data;
         setCommissions(Array.isArray(raw) ? raw : (raw?.commissions || raw?.data || []));
-      }
-      if (locRes.status === 'fulfilled' && Array.isArray(locRes.value.data)) {
-        setLocations(locRes.value.data);
       }
     });
     return () => { cancelled = true; };
@@ -120,7 +112,7 @@ const Products = () => {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, selectedCategory, selectedSeller, selectedBranch, selectedPincode, commissionFilter, itemsPerPage]);
+  }, [searchQuery, selectedCategory, selectedSeller, selectedPincode, commissionFilter, itemsPerPage]);
 
   const uniqueSellers = Array.from(new Set(products.map(p => p.sellerName || 'Zudo Official')));
 
@@ -128,10 +120,7 @@ const Products = () => {
     const matchesSearch = product.name.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesCategory = selectedCategory ? (product.categoryId?._id === selectedCategory || product.categoryId === selectedCategory) : true;
     const matchesSeller = selectedSeller ? (product.sellerName || 'Zudo Official') === selectedSeller : true;
-    const matchesBranch = selectedBranch === 'all'
-      ? true
-      : getProductBranches(product).some(b => b.id === selectedBranch || b.city.toLowerCase() === selectedBranch.toLowerCase());
-    return matchesSearch && matchesCategory && matchesSeller && matchesBranch;
+    return matchesSearch && matchesCategory && matchesSeller;
   });
 
   const configuredCommissionPincodeSet = new Set(
@@ -577,22 +566,6 @@ const Products = () => {
               ))}
             </select>
           </div>
-          {locations.length > 0 && (
-            <div style={{ position: 'relative', width: '170px' }}>
-              <MapPin size={16} style={{ position: 'absolute', left: '12px', top: '14px', color: 'var(--text-dim)' }} />
-              <select
-                className="input-field"
-                style={{ paddingLeft: '36px', appearance: 'none' }}
-                value={selectedBranch}
-                onChange={(e) => setSelectedBranch(e.target.value)}
-              >
-                <option value="all">All Branches ({locations.length})</option>
-                {locations.map(loc => (
-                  <option key={loc._id} value={String(loc._id)}>{loc.city}</option>
-                ))}
-              </select>
-            </div>
-          )}
           {activeBranchForPincodes && (
             <div style={{ position: 'relative', width: '175px' }}>
               <MapPin size={16} style={{ position: 'absolute', left: '12px', top: '14px', color: 'var(--text-dim)' }} />
