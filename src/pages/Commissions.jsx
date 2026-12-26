@@ -13,7 +13,8 @@ import {
   Edit3,
   BadgePercent,
   Coins,
-  Download
+  Download,
+  MapPin
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
@@ -31,6 +32,17 @@ const SUPPORTED_COMMISSION_UNITS = [
 const COMMON_UNITS = ['kg', 'g', 'ton', 'ltr', 'pcs', 'tin', 'bag', 'ml'];
 
 const Commissions = () => {
+  const currentAdmin = JSON.parse(localStorage.getItem('zudo_admin_user') || '{}');
+  const rawStoredLoc = localStorage.getItem('zudo_admin_location') || currentAdmin.locationId || 'global';
+  const isBranchScopedAdmin = Boolean(rawStoredLoc && rawStoredLoc !== 'global');
+
+  const [locations, setLocations] = useState([]);
+  const [locationsLoading, setLocationsLoading] = useState(true);
+  const [selectedLocationId, setSelectedLocationId] = useState(isBranchScopedAdmin ? rawStoredLoc : '');
+  const [pincodes, setPincodes] = useState([]);
+  const [pincodesLoading, setPincodesLoading] = useState(false);
+  const [selectedPincode, setSelectedPincode] = useState('');
+
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -41,15 +53,23 @@ const Commissions = () => {
   const [isGlobalMinBill, setIsGlobalMinBill] = useState(false);
   const [updatingMinBill, setUpdatingMinBill] = useState(false);
 
+  const selectedLocationObj = locations.find(l => String(l._id) === String(selectedLocationId)) || null;
+
   const exportToExcel = () => {
+    if (!selectedLocationId || !selectedPincode) {
+      toast.error('Select a Location and Pincode before exporting commissions.');
+      return;
+    }
+    const locCity = selectedLocationObj?.city || 'Selected Branch';
     const exportData = [];
     categories.forEach(cat => {
       if (cat.commissions && cat.commissions.length > 0) {
         cat.commissions.forEach(comm => {
           exportData.push({
+            'Location': locCity,
+            'Pincode': comm.pincode || selectedPincode,
             'Category Name': cat.name,
             'Subcategories Count': (cat.subCategories || []).length,
-            'Pincode': comm.pincode || 'All',
             'Commission Unit': (comm.unit || 'unit').toUpperCase(),
             'Commission Type': comm.commissionType === 'percentage' ? 'Percentage (%)' : `Per ${(comm.unit || 'Unit').toUpperCase()} (₹)`,
             'Commission Rate': comm.commissionValue
@@ -57,6 +77,8 @@ const Commissions = () => {
         });
       } else {
         exportData.push({
+          'Location': locCity,
+          'Pincode': selectedPincode,
           'Category Name': cat.name,
           'Subcategories Count': (cat.subCategories || []).length,
           'Commission Unit': 'N/A',
@@ -66,10 +88,11 @@ const Commissions = () => {
       }
     });
 
+    const safeCity = locCity.replace(/[^a-z0-9]+/gi, '_');
     const ws = XLSX.utils.json_to_sheet(exportData);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Commissions Structure");
-    XLSX.writeFile(wb, "Zudo_Category_Commissions_Rates.xlsx");
+    XLSX.writeFile(wb, `Zudo_Commissions_${safeCity}_${selectedPincode}.xlsx`);
   };
   
   // Modal / Editing State
@@ -87,16 +110,111 @@ const Commissions = () => {
   const [customUnit, setCustomUnit] = useState('');
   const [showCustomUnitInput, setShowCustomUnitInput] = useState(false);
 
+  // Load active locations for dropdown
+  useEffect(() => {
+    const loadLocations = async () => {
+      setLocationsLoading(true);
+      try {
+        let locList = [];
+        try {
+          const { data } = await api.get('/locations/active', { skipCache: true });
+          if (Array.isArray(data)) locList = data;
+        } catch {
+          const { data } = await api.get('/locations', { skipCache: true });
+          if (Array.isArray(data)) locList = data.filter(l => l.isActive !== false);
+        }
+        setLocations(locList);
+        if (!isBranchScopedAdmin && locList.length > 0) {
+          setSelectedLocationId(prev => prev || String(locList[0]._id));
+        }
+      } catch (err) {
+        console.error('Error loading locations:', err);
+        toast.error('Failed to load operational locations');
+      } finally {
+        setLocationsLoading(false);
+      }
+    };
+    loadLocations();
+  }, [isBranchScopedAdmin]);
+
+  // Clear pincode selection & reload registered pincodes whenever location changes
+  useEffect(() => {
+    setSelectedPincode('');
+    setPincodes([]);
+    setSelectedCategory(null);
+    setCommissionsList([]);
+    setCategories([]);
+
+    if (!selectedLocationId || selectedLocationId === 'global') {
+      return;
+    }
+
+    let cancelled = false;
+    const loadPincodes = async () => {
+      setPincodesLoading(true);
+      try {
+        const { data } = await api.get(`/locations/${selectedLocationId}/pincodes`, {
+          skipCache: true,
+          headers: { 'x-location': selectedLocationId }
+        });
+        if (!cancelled) {
+          const activeList = (Array.isArray(data) ? data : []).filter(p => p.isActive !== false && p.code);
+          setPincodes(activeList);
+        }
+      } catch (err) {
+        console.error('Error fetching location pincodes:', err);
+        if (!cancelled) {
+          setPincodes([]);
+          toast.error('Failed to load registered pincodes for selected location');
+        }
+      } finally {
+        if (!cancelled) setPincodesLoading(false);
+      }
+    };
+    loadPincodes();
+    return () => { cancelled = true; };
+  }, [selectedLocationId]);
+
   const fetchCategories = async (skipCache = false) => {
     if (!skipCache) {
       setLoading(true);
     }
     try {
       const cacheOpts = skipCache ? { skipCache: true, headers: { 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' } } : {};
+      const billPromise = api.get('/commissions/minimum-billing', cacheOpts);
+
+      if (!selectedLocationId || !selectedPincode) {
+        const billRes = await billPromise;
+        if (billRes?.data) {
+          const billData = billRes.data;
+          if (billData.isGlobal) {
+            setIsGlobalMinBill(true);
+            setMinBillData(Array.isArray(billData.data) ? billData.data : []);
+          } else {
+            setIsGlobalMinBill(false);
+            setMinBillAmountB2B(billData.minimumBillAmountB2B ?? '');
+            setMinBillAmountB2C(billData.minimumBillAmountB2C ?? '');
+          }
+        }
+        setCategories([]);
+        return;
+      }
+
+      const locOpts = {
+        skipCache: true,
+        headers: {
+          'x-location': selectedLocationId,
+          ...(skipCache ? { 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' } : {})
+        }
+      };
+
       const [catRes, commRes, billRes] = await Promise.allSettled([
-        api.get('/categories', cacheOpts),
-        api.get('/commissions', cacheOpts),
-        api.get('/commissions/minimum-billing', cacheOpts)
+        api.get('/categories', locOpts),
+        api.get('/commissions', {
+          ...locOpts,
+          params: { locationId: selectedLocationId, pincode: selectedPincode }
+        }),
+        billPromise
       ]);
 
       const rawCats = catRes.status === 'fulfilled' ? catRes.value.data : [];
@@ -105,12 +223,15 @@ const Commissions = () => {
       const rawComms = commRes.status === 'fulfilled' ? commRes.value.data : [];
       const comms = Array.isArray(rawComms) ? rawComms : (rawComms?.commissions || rawComms?.data || []);
 
-      // Dynamically map independent commissions data to their categories
+      // Strictly filter mapped commissions to ONLY the selected locationId & exact selectedPincode
       const mappedCats = cats.map(cat => ({
         ...cat,
         commissions: comms.filter(c => {
           const cCatId = c.categoryId?._id || c.categoryId;
-          return cCatId === cat._id;
+          const cPin = String(c.pincode || '').trim();
+          const cLoc = c.locationId?._id || c.locationId;
+          const sameLoc = !cLoc || String(cLoc) === String(selectedLocationId);
+          return String(cCatId) === String(cat._id) && cPin === String(selectedPincode).trim() && sameLoc;
         })
       }));
 
@@ -191,23 +312,50 @@ const Commissions = () => {
 
   useEffect(() => {
     fetchCategories();
-  }, []);
+  }, [selectedLocationId, selectedPincode]);
+
+  const loadRulesForModalPincode = async (catId, pinCode) => {
+    if (!selectedLocationId || !catId || !pinCode) return;
+    try {
+      const { data } = await api.get(`/commissions/category/${catId}`, {
+        skipCache: true,
+        headers: { 'x-location': selectedLocationId },
+        params: { locationId: selectedLocationId, pincode: pinCode }
+      });
+      const list = Array.isArray(data) ? data : (data?.commissions || []);
+      setCommissionsList(
+        list.map(c => ({
+          unit: c.unit,
+          commissionType: c.commissionType || 'percentage',
+          commissionValue: c.commissionValue ?? 0,
+          pincode: c.pincode || pinCode
+        }))
+      );
+    } catch (err) {
+      console.error('Failed to load rules for pincode:', err);
+      toast.error('Failed to load commission rules for selected pincode');
+    }
+  };
 
   const openManageModal = (category) => {
+    if (!selectedLocationId || !selectedPincode) {
+      toast.error('Please select a Location and registered Pincode first.');
+      return;
+    }
     setSelectedCategory(category);
     setCommissionsList(
       (category.commissions || []).map(c => ({
         unit: c.unit,
         commissionType: c.commissionType || 'percentage',
         commissionValue: c.commissionValue ?? 0,
-        pincode: c.pincode || 'All'
+        pincode: c.pincode || selectedPincode
       }))
     );
     setNewRule({
       unit: 'kg',
       commissionType: 'flat',
       commissionValue: '',
-      pincode: ''
+      pincode: selectedPincode
     });
     setCustomUnit('');
     setShowCustomUnitInput(false);
@@ -225,11 +373,17 @@ const Commissions = () => {
       return;
     }
 
-    const pincodeValue = newRule.pincode.trim() || 'All';
+    const pincodeValue = String(newRule.pincode || selectedPincode || '').trim();
+    const isRegisteredPin = pincodes.some(p => String(p.code).trim() === pincodeValue);
+    if (!pincodeValue || !isRegisteredPin) {
+      toast.error('Please select a valid registered pincode for this location.');
+      return;
+    }
+
     // Check if unit rule already exists (case-insensitive)
     if (commissionsList.some(r => 
       String(r.unit || '').trim().toLowerCase() === unitName.toLowerCase() && 
-      String(r.pincode || 'All').trim().toLowerCase() === pincodeValue.toLowerCase()
+      String(r.pincode || '').trim().toLowerCase() === pincodeValue.toLowerCase()
     )) {
       toast.error(`A commission rule for unit "${unitName}" and pincode "${pincodeValue}" already exists.`);
       return;
@@ -246,20 +400,20 @@ const Commissions = () => {
     ];
     setCommissionsList(updatedList);
     
-    // Reset add rule form
-    setNewRule({
+    // Keep pincode locked to the active modal pincode while resetting rate
+    setNewRule(prev => ({
       unit: 'kg',
       commissionType: 'flat',
       commissionValue: '',
-      pincode: ''
-    });
+      pincode: prev.pincode || selectedPincode
+    }));
     setCustomUnit('');
     setShowCustomUnitInput(false);
   };
 
   const handleRemoveRule = (index) => {
     const target = commissionsList[index];
-    if (window.confirm(`Are you sure you want to delete the commission rule for "${target?.unit || 'unit'}"?`)) {
+    if (window.confirm(`Are you sure you want to delete the commission rule for "${target?.unit || 'unit'}" (${target?.pincode})?`)) {
       setCommissionsList(commissionsList.filter((_, i) => i !== index));
       toast.success(`Removed "${target?.unit}" rule. Click "Save Commission Settings" to apply.`);
     }
@@ -267,7 +421,7 @@ const Commissions = () => {
 
   const handleUpdateRule = () => {
     const unitName = (newRule.unit === 'custom' ? customUnit : newRule.unit).trim();
-    const pincodeValue = newRule.pincode.trim() || 'All';
+    const pincodeValue = String(newRule.pincode || selectedPincode || '').trim();
     const val = parseFloat(newRule.commissionValue);
     if (isNaN(val) || val < 0) {
       toast.error('Please enter a valid commission value to update');
@@ -275,7 +429,7 @@ const Commissions = () => {
     }
     setCommissionsList(prev => prev.map(r => {
       if (String(r.unit || '').trim().toLowerCase() === unitName.toLowerCase() &&
-          String(r.pincode || 'All').trim().toLowerCase() === pincodeValue.toLowerCase()) {
+          String(r.pincode || '').trim().toLowerCase() === pincodeValue.toLowerCase()) {
         return {
           ...r,
           commissionType: newRule.commissionType,
@@ -284,28 +438,35 @@ const Commissions = () => {
       }
       return r;
     }));
-    toast.success(`Updated rate for "${unitName}". Click "Save Commission Settings" to apply.`);
+    toast.success(`Updated rate for "${unitName}" (${pincodeValue}). Click "Save Commission Settings" to apply.`);
   };
 
   const handleDeleteAllRules = async () => {
     if (!selectedCategory) return;
-    if (!window.confirm(`Are you sure you want to delete ALL commission rules for "${selectedCategory.name}"? This cannot be undone.`)) {
+    const activePin = String(newRule.pincode || selectedPincode || '').trim();
+    if (!selectedLocationId || !activePin) {
+      toast.error('Location and Pincode are required.');
+      return;
+    }
+    if (!window.confirm(`Are you sure you want to delete ALL commission rules for "${selectedCategory.name}" at pincode ${activePin}? This cannot be undone.`)) {
       return;
     }
     setSubmitting(true);
     try {
-      await api.put(`/commissions/category/${selectedCategory._id}`, {
-        commissions: []
-      });
+      await api.put(
+        `/commissions/category/${selectedCategory._id}`,
+        { locationId: selectedLocationId, pincode: activePin, commissions: [] },
+        { headers: { 'x-location': selectedLocationId } }
+      );
       clearApiCache('/commissions');
       clearApiCache('/products');
       setCommissionsList([]);
       setSelectedCategory(null);
-      toast.success(`All commission rules deleted for "${selectedCategory.name}".`);
+      toast.success(`All commission rules deleted for "${selectedCategory.name}" (${activePin}).`);
       await fetchCategories(true);
     } catch (err) {
       console.error('Delete all commissions error:', err);
-      toast.error('Failed to delete commissions.');
+      toast.error(err?.response?.data?.message || 'Failed to delete commissions.');
     } finally {
       setSubmitting(false);
     }
@@ -313,36 +474,55 @@ const Commissions = () => {
 
   const handleDeleteRuleFromCard = async (category, ruleToDelete) => {
     if (!category || !ruleToDelete) return;
-    if (!window.confirm(`Delete "${ruleToDelete.unit}" commission rule from "${category.name}"?`)) {
+    const targetPin = String(ruleToDelete.pincode || selectedPincode || '').trim();
+    if (!window.confirm(`Delete "${ruleToDelete.unit}" (${targetPin}) commission rule from "${category.name}"?`)) {
       return;
     }
     const updated = (category.commissions || []).filter(c => 
       !(String(c.unit).toLowerCase() === String(ruleToDelete.unit).toLowerCase() && 
-        String(c.pincode || 'All').toLowerCase() === String(ruleToDelete.pincode || 'All').toLowerCase())
+        String(c.pincode || '').trim().toLowerCase() === targetPin.toLowerCase())
     );
     try {
       toast.loading(`Deleting ${ruleToDelete.unit} commission...`, { id: 'del-comm' });
-      await api.put(`/commissions/category/${category._id}`, { commissions: updated });
+      await api.put(
+        `/commissions/category/${category._id}`,
+        { locationId: selectedLocationId, pincode: targetPin, commissions: updated },
+        { headers: { 'x-location': selectedLocationId } }
+      );
       clearApiCache('/commissions');
       clearApiCache('/products');
-      toast.success(`Commission rule for "${ruleToDelete.unit}" deleted.`, { id: 'del-comm' });
+      toast.success(`Commission rule for "${ruleToDelete.unit}" (${targetPin}) deleted.`, { id: 'del-comm' });
       await fetchCategories(true);
     } catch (err) {
       console.error('Delete rule error:', err);
-      toast.error('Failed to delete commission rule.', { id: 'del-comm' });
+      toast.error(err?.response?.data?.message || 'Failed to delete commission rule.', { id: 'del-comm' });
     }
   };
 
   const handleSaveCommissions = async () => {
+    const activePin = String(newRule.pincode || selectedPincode || '').trim();
+    if (!selectedLocationId || !activePin) {
+      toast.error('Please select a registered Location and Pincode.');
+      return;
+    }
     setSubmitting(true);
     try {
-      await api.put(`/commissions/category/${selectedCategory._id}`, {
-        commissions: commissionsList
-      });
+      await api.put(
+        `/commissions/category/${selectedCategory._id}`,
+        {
+          locationId: selectedLocationId,
+          pincode: activePin,
+          commissions: commissionsList
+        },
+        { headers: { 'x-location': selectedLocationId } }
+      );
       clearApiCache('/commissions');
       clearApiCache('/products');
       setSelectedCategory(null);
-      toast.success('Commission settings saved successfully!');
+      if (activePin !== selectedPincode) {
+        setSelectedPincode(activePin);
+      }
+      toast.success(`Commission settings saved for ${selectedLocationObj?.city || 'location'} (${activePin})!`);
       await fetchCategories(true);
     } catch (err) {
       console.error('Save commissions error:', err);
@@ -356,13 +536,13 @@ const Commissions = () => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
         <div>
           <h2 style={{ fontSize: '24px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Percent size={26} className="text-primary" /> Commissions & Minimum Billing
           </h2>
           <p style={{ fontSize: '14px', color: 'var(--text-dim)', marginTop: '4px' }}>
-            Manage unit-based sales commission rates and minimum billing limits.
+            Manage strict location-based and pincode-specific sales commission rates and minimum billing limits.
           </p>
         </div>
         <button 
@@ -564,11 +744,111 @@ const Commissions = () => {
         )}
       </div>
 
+      {/* Location & Dynamic Pincode Selection Bar */}
+      <div className="glass-card" style={{ padding: '24px 32px', borderRadius: '28px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+          <div>
+            <h3 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
+              <MapPin size={20} style={{ color: '#6366f1' }} />
+              Location & Pincode Commission Filter
+            </h3>
+            <p style={{ fontSize: '13px', color: 'var(--text-dim)', margin: '4px 0 0' }}>
+              Select a branch location and one of its registered active pincodes to manage isolated pincode commissions.
+            </p>
+          </div>
+          {selectedLocationObj && selectedPincode && (
+            <span style={{
+              padding: '6px 14px',
+              borderRadius: '12px',
+              background: 'rgba(16, 185, 129, 0.12)',
+              border: '1px solid rgba(16, 185, 129, 0.3)',
+              color: '#10b981',
+              fontSize: '12px',
+              fontWeight: 700
+            }}>
+              Active Scope: {selectedLocationObj.city} • {selectedPincode}
+            </span>
+          )}
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px' }}>
+          <div>
+            <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: '6px' }}>
+              1. Operational Location *
+            </label>
+            <select
+              className="input-field"
+              value={selectedLocationId}
+              disabled={isBranchScopedAdmin || locationsLoading}
+              onChange={(e) => setSelectedLocationId(e.target.value)}
+              style={{ width: '100%', cursor: isBranchScopedAdmin ? 'not-allowed' : 'pointer' }}
+            >
+              <option value="">
+                {locationsLoading ? 'Loading locations...' : '-- Select Location --'}
+              </option>
+              {locations.map(loc => (
+                <option key={loc._id} value={loc._id}>
+                  {loc.city}{loc.state ? `, ${loc.state}` : ''} ({loc.dbName || loc.name})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: '6px' }}>
+              2. Registered Pincode *
+            </label>
+            <select
+              className="input-field"
+              value={selectedPincode}
+              disabled={!selectedLocationId || pincodesLoading || pincodes.length === 0}
+              onChange={(e) => setSelectedPincode(e.target.value)}
+              style={{ width: '100%', cursor: !selectedLocationId || pincodesLoading ? 'not-allowed' : 'pointer' }}
+            >
+              <option value="">
+                {!selectedLocationId
+                  ? 'Select a location first'
+                  : pincodesLoading
+                    ? 'Loading pincodes...'
+                    : pincodes.length === 0
+                      ? 'No active pincodes registered for this location'
+                      : '-- Select Registered Pincode --'}
+              </option>
+              {pincodes.map(pc => (
+                <option key={pc.code} value={pc.code}>
+                  {pc.code}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
+
       {/* Grid of Categories */}
-      {loading ? (
+      {!selectedLocationId || !selectedPincode ? (
+        <div className="glass-card" style={{ padding: '48px 24px', borderRadius: '24px', textAlign: 'center', border: '1px dashed var(--glass-border)' }}>
+          <MapPin size={36} style={{ color: '#6366f1', margin: '0 auto 12px', opacity: 0.85 }} />
+          <h3 style={{ fontSize: '18px', fontWeight: 700, margin: '0 0 6px' }}>
+            {!selectedLocationId
+              ? 'Select an Operational Location'
+              : pincodesLoading
+                ? 'Loading Registered Pincodes...'
+                : pincodes.length === 0
+                  ? `No Registered Active Pincodes in ${selectedLocationObj?.city || 'Selected Location'}`
+                  : `Select a Pincode for ${selectedLocationObj?.city || 'Selected Location'}`}
+          </h3>
+          <p style={{ fontSize: '13px', color: 'var(--text-dim)', margin: 0 }}>
+            {!selectedLocationId
+              ? 'Choose a location above to view its registered pincodes.'
+              : pincodes.length === 0
+                ? 'Register active pincodes for this branch in Locations before configuring commissions.'
+                : 'Choose a pincode from the dropdown above to display and manage its isolated category commissions.'}
+          </p>
+        </div>
+      ) : loading ? (
         <div style={{ textAlign: 'center', padding: '64px' }}>
           <Loader2 className="animate-spin text-primary" size={40} style={{ margin: '0 auto' }} />
-          <p style={{ marginTop: '12px', color: 'var(--text-dim)' }}>Loading categories...</p>
+          <p style={{ marginTop: '12px', color: 'var(--text-dim)' }}>Loading categories for {selectedLocationObj?.city} ({selectedPincode})...</p>
         </div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '24px' }}>
@@ -711,7 +991,9 @@ const Commissions = () => {
                 <h3 style={{ fontSize: '16px', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <BadgePercent size={18} className="text-primary" /> {selectedCategory.name}
                 </h3>
-                <span style={{ fontSize: '11px', color: 'var(--text-dim)' }}>Configure commission rules per packaging unit</span>
+                <span style={{ fontSize: '11px', color: 'var(--text-dim)' }}>
+                  {selectedLocationObj?.city || 'Branch'} • Pincode {newRule.pincode || selectedPincode}
+                </span>
               </div>
               <button onClick={() => setSelectedCategory(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text-dim)', cursor: 'pointer', display: 'flex', padding: 0 }}>
                 <XCircle size={24} />
@@ -760,16 +1042,27 @@ const Commissions = () => {
                     </div>
                   )}
 
-                  {/* Pincode */}
+                  {/* Registered Pincode Select (no arbitrary manual entry) */}
                   <div>
-                    <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: 'var(--text-dim)', marginBottom: '4px' }}>Pincode</label>
-                    <input 
-                      type="text" 
-                      className="input-field" 
-                      placeholder="e.g. 560001 (Blank for All)" 
-                      value={newRule.pincode} 
-                      onChange={(e) => setNewRule({ ...newRule, pincode: e.target.value })}
-                    />
+                    <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: 'var(--text-dim)', marginBottom: '4px' }}>Registered Pincode *</label>
+                    <select
+                      className="input-field"
+                      value={newRule.pincode}
+                      onChange={(e) => {
+                        const nextPin = e.target.value;
+                        setNewRule(prev => ({ ...prev, pincode: nextPin }));
+                        if (selectedCategory && nextPin) {
+                          loadRulesForModalPincode(selectedCategory._id, nextPin);
+                        }
+                      }}
+                      style={{ cursor: 'pointer', width: '100%' }}
+                    >
+                      {pincodes.map(pc => (
+                        <option key={pc.code} value={pc.code}>
+                          {pc.code}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   {/* Comm Type */}

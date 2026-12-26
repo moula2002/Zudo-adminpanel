@@ -1,0 +1,16 @@
+[DEBUG-PRODUCTS] GET /api/products hit! locationId: zudo-bengaluru, dbName: zudo-bengaluru
+[DEBUG-PRODUCTS] DB: zudo-bengaluru, Collection: products, Count: 94
+[DEBUG-PRODUCTS] GET /api/products hit! locationId: zudo-bengaluru, dbName: zudo-bengaluru
+[DEBUG-PRODUCTS] DB: zudo-bengaluru, Collection: products, Count: 94
+[DEBUG-PRODUCTS] GET /api/products hit! locationId: zudo-bengaluru, dbName: zudo-bengaluru
+[DEBUG-PRODUCTS] DB: zudo-bengaluru, Collection: products, Count: 94
+[DEBUG-PRODUCTS] GET /api/products hit! locationId: zudo-bengaluru, dbName: zudo-bengaluru
+[DEBUG-PRODUCTS] DB: zudo-bengaluru, Collection: products, Count: 94
+[DEBUG-PRODUCTS] GET /api/products hit! locationId: zudo-bengaluru, dbName: zudo-bengaluru
+[DEBUG-PRODUCTS] DB: zudo-bengaluru, Collection: products, Count: 94
+[DEBUG-PRODUCTS] GET /api/products hit! locationId: zudo-bengaluru, dbName: zudo-bengaluru
+[DEBUG-PRODUCTS] DB: zudo-bengaluru, Collection: products, Count: 94
+[DEBUG-PRODUCTS] GET /api/products hit! locationId: zudo-bengaluru, dbName: zudo-bengaluru
+[DEBUG-PRODUCTS] DB: zudo-bengaluru, Collection: products, Count: 94
+[DEBUG-PRODUCTS] GET /api/products hit! locationId: zudo-bengaluru, dbName: zudo-bengaluru
+[DEBUG-PRODUCTS] DB: zudo-bengaluru, Collection: products, Count: 94
