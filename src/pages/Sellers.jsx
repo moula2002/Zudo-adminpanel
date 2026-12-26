@@ -2,16 +2,16 @@ import toast from 'react-hot-toast';
 import React, { useState, useEffect } from 'react';
 import api, { clearApiCache } from '../utils/api';
 import { getFullUrl } from '../utils/media_utils';
-import { 
-  Users, 
-  UserPlus, 
-  Loader2, 
-  CheckCircle2, 
-  AlertCircle, 
-  Mail, 
-  User, 
-  ExternalLink, 
-  X, 
+import {
+  Users,
+  UserPlus,
+  Loader2,
+  CheckCircle2,
+  AlertCircle,
+  Mail,
+  User,
+  ExternalLink,
+  X,
   Image as ImageIcon,
   Building2,
   Clock,
@@ -228,7 +228,7 @@ const Sellers = () => {
   const [selectedSeller, setSelectedSeller] = useState(null);
   const [showDetails, setShowDetails] = useState(false);
   const [updating, setUpdating] = useState(false);
-  
+
   const [showEdit, setShowEdit] = useState(false);
   const [editData, setEditData] = useState(null);
   const [editPickupLocation, setEditPickupLocation] = useState(null);
@@ -301,10 +301,10 @@ const Sellers = () => {
   const handleUpdateStatus = async (id, status, isVerified) => {
     setUpdating(true);
     try {
-      await api.put(`/sellers/${id}/verify`, { 
-        status, 
-        isVerified, 
-        creditDays: selectedSeller?.creditDays || 0 
+      await api.put(`/sellers/${id}/verify`, {
+        status,
+        isVerified,
+        creditDays: selectedSeller?.creditDays || 0
       });
       fetchSellers();
       setShowDetails(false);
@@ -375,8 +375,8 @@ const Sellers = () => {
     setLoading(true);
     setStatus({ type: '', message: '' });
     try {
-      const payload = { 
-        ...createData, 
+      const payload = {
+        ...createData,
         status: 'pending',
         isVerified: false,
         isProductVisible: true,
@@ -495,8 +495,8 @@ const Sellers = () => {
     setStatus({ type: '', message: '' });
     try {
       const isVisible = editData.isProductVisible !== false;
-      const payload = { 
-        ...editData, 
+      const payload = {
+        ...editData,
         branchName: String(editData.branchName || '').trim(),
         accountHolderName: String(editData.accountHolderName || '').trim(),
         accountNumber: String(editData.accountNumber || '').trim(),
@@ -519,7 +519,7 @@ const Sellers = () => {
       if (editPassword) {
         payload.password = editPassword;
       }
-      
+
       const res = await api.put(`/sellers/${editData._id}`, payload);
       const updatedSeller = res.data;
 
@@ -534,14 +534,14 @@ const Sellers = () => {
           throw new Error('The server did not confirm the new pickup location.');
         }
       }
-      
+
       clearApiCache();
       toast.success(`Seller profile updated! Products are now ${isVisible ? 'SHOW (Visible)' : 'HIDDEN'}.`);
-      setStatus({ 
-        type: 'success', 
-        message: `Seller profile updated! Products are now ${isVisible ? 'SHOW (Visible)' : 'HIDDEN from website and mobile app'}.` 
+      setStatus({
+        type: 'success',
+        message: `Seller profile updated! Products are now ${isVisible ? 'SHOW (Visible)' : 'HIDDEN from website and mobile app'}.`
       });
-      
+
       closeMerchantEditor();
       await fetchSellers();
 
@@ -806,30 +806,30 @@ const Sellers = () => {
     const exportData = filteredSellers.map(seller => {
       const bank = getSellerBankDetails(seller);
       return {
-      'Merchant ID': seller._id,
-      Name: seller.name,
-      Email: seller.email,
-      'Business/Store Name': seller.businessName || seller.storeName || 'Undisclosed',
-      'Business Address': seller.businessAddress || 'Not listed',
-      Phone: seller.phone || 'No phone',
-      'GST Registration': seller.gstNumber || 'N/A',
-      'PAN Card No.': seller.panNumber || 'N/A',
-      'Branch Name': bank.branchName || 'N/A',
-      'Account Holder Name': bank.accountHolderName || 'N/A',
-      'Account No': bank.accountNumber || 'N/A',
-      'IFSC Code': bank.ifscCode || 'N/A',
-      'Allowed Credit Terms (Days)': seller.creditDays || 0,
-      'Product Visibility': seller.isProductVisible === false ? 'HIDDEN' : 'SHOW',
-      'Store Logo URL': seller.storePic ? getFullUrl(seller.storePic) : 'N/A',
-      'GST Document URL': seller.gstDoc ? getFullUrl(seller.gstDoc) : 'N/A',
-      'PAN Document URL': seller.panDoc ? getFullUrl(seller.panDoc) : 'N/A',
-      'Trade Licence URL': seller.tradeLicenseDoc ? getFullUrl(seller.tradeLicenseDoc) : 'N/A',
-      'RMC/AMPC URL': seller.rmcAmpcDoc ? getFullUrl(seller.rmcAmpcDoc) : 'N/A',
-      'Food Licence URL': seller.foodLicenseDoc ? getFullUrl(seller.foodLicenseDoc) : 'N/A',
-      'Verification Status': seller.status || 'pending',
-      'Verified Access': seller.isVerified ? 'Verified' : 'Limited Access',
-      'Approval Status': seller.isApproved ? 'Approved' : 'Pending'
-    };
+        'Merchant ID': seller._id,
+        Name: seller.name,
+        Email: seller.email,
+        'Business/Store Name': seller.businessName || seller.storeName || 'Undisclosed',
+        'Business Address': seller.businessAddress || 'Not listed',
+        Phone: seller.phone || 'No phone',
+        'GST Registration': seller.gstNumber || 'N/A',
+        'PAN Card No.': seller.panNumber || 'N/A',
+        'Branch Name': bank.branchName || 'N/A',
+        'Account Holder Name': bank.accountHolderName || 'N/A',
+        'Account No': bank.accountNumber || 'N/A',
+        'IFSC Code': bank.ifscCode || 'N/A',
+        'Allowed Credit Terms (Days)': seller.creditDays || 0,
+        'Product Visibility': seller.isProductVisible === false ? 'HIDDEN' : 'SHOW',
+        'Store Logo URL': seller.storePic ? getFullUrl(seller.storePic) : 'N/A',
+        'GST Document URL': seller.gstDoc ? getFullUrl(seller.gstDoc) : 'N/A',
+        'PAN Document URL': seller.panDoc ? getFullUrl(seller.panDoc) : 'N/A',
+        'Trade Licence URL': seller.tradeLicenseDoc ? getFullUrl(seller.tradeLicenseDoc) : 'N/A',
+        'RMC/AMPC URL': seller.rmcAmpcDoc ? getFullUrl(seller.rmcAmpcDoc) : 'N/A',
+        'Food Licence URL': seller.foodLicenseDoc ? getFullUrl(seller.foodLicenseDoc) : 'N/A',
+        'Verification Status': seller.status || 'pending',
+        'Verified Access': seller.isVerified ? 'Verified' : 'Limited Access',
+        'Approval Status': seller.isApproved ? 'Approved' : 'Pending'
+      };
     });
     const ws = XLSX.utils.json_to_sheet(exportData);
     const wb = XLSX.utils.book_new();
@@ -839,17 +839,17 @@ const Sellers = () => {
 
   // Filter seller products based on search and filters
   const filteredSellerProducts = sellerProducts.filter(p => {
-    const matchesSearch = !productSearch || 
+    const matchesSearch = !productSearch ||
       p.name?.toLowerCase().includes(productSearch.toLowerCase()) ||
       p._id?.toLowerCase().includes(productSearch.toLowerCase()) ||
       p.categoryId?.name?.toLowerCase().includes(productSearch.toLowerCase()) ||
       p.subCategoryId?.name?.toLowerCase().includes(productSearch.toLowerCase());
 
-    const matchesCategory = !productCategoryFilter || 
+    const matchesCategory = !productCategoryFilter ||
       (p.categoryId?._id ? p.categoryId._id === productCategoryFilter : p.categoryId === productCategoryFilter);
 
     const isAvailable = (p.stock > 0) && (p.stockStatus !== 'Out of Stock');
-    const matchesStatus = !productStatusFilter || 
+    const matchesStatus = !productStatusFilter ||
       (productStatusFilter === 'active' ? isAvailable : !isAvailable);
 
     return matchesSearch && matchesCategory && matchesStatus;
@@ -890,14 +890,14 @@ const Sellers = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
-      
+
       {/* VIEW: SELLER-WISE PRODUCTS MANAGEMENT */}
       {viewingSellerProducts ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
           {/* Header & Back Button */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
-              <button 
+              <button
                 onClick={() => setViewingSellerProducts(null)}
                 className="glass-card"
                 style={{
@@ -917,32 +917,32 @@ const Sellers = () => {
               >
                 <ArrowLeft size={16} /> Back to Sellers
               </button>
-              
+
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                   <h2 style={{ fontSize: '24px', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.5px' }}>
                     {viewingSellerProducts.businessName || viewingSellerProducts.storeName || viewingSellerProducts.name}'s Products
                   </h2>
-                  <span style={{ 
-                    background: 'rgba(99, 102, 241, 0.1)', 
-                    color: '#6366f1', 
+                  <span style={{
+                    background: 'rgba(99, 102, 241, 0.1)',
+                    color: '#6366f1',
                     border: '1px solid rgba(99, 102, 241, 0.25)',
-                    padding: '4px 12px', 
-                    borderRadius: '20px', 
-                    fontSize: '12px', 
-                    fontWeight: 700 
+                    padding: '4px 12px',
+                    borderRadius: '20px',
+                    fontSize: '12px',
+                    fontWeight: 700
                   }}>
                     {filteredSellerProducts.length} {filteredSellerProducts.length === 1 ? 'Product' : 'Products'}
                   </span>
 
                   {viewingSellerProducts.isProductVisible === false ? (
-                    <span style={{ 
-                      background: 'rgba(239, 68, 68, 0.12)', 
-                      color: '#ef4444', 
+                    <span style={{
+                      background: 'rgba(239, 68, 68, 0.12)',
+                      color: '#ef4444',
                       border: '1px solid rgba(239, 68, 68, 0.3)',
-                      padding: '4px 12px', 
-                      borderRadius: '20px', 
-                      fontSize: '11px', 
+                      padding: '4px 12px',
+                      borderRadius: '20px',
+                      fontSize: '11px',
                       fontWeight: 800,
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -951,13 +951,13 @@ const Sellers = () => {
                       <EyeOff size={12} /> PRODUCTS HIDDEN
                     </span>
                   ) : (
-                    <span style={{ 
-                      background: 'rgba(34, 197, 94, 0.12)', 
-                      color: '#22c55e', 
+                    <span style={{
+                      background: 'rgba(34, 197, 94, 0.12)',
+                      color: '#22c55e',
                       border: '1px solid rgba(34, 197, 94, 0.3)',
-                      padding: '4px 12px', 
-                      borderRadius: '20px', 
-                      fontSize: '11px', 
+                      padding: '4px 12px',
+                      borderRadius: '20px',
+                      fontSize: '11px',
                       fontWeight: 800,
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -980,18 +980,18 @@ const Sellers = () => {
             </div>
 
             <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-              <button 
+              <button
                 onClick={refreshSellerProducts}
                 className="btn-primary"
-                style={{ 
-                  background: 'var(--glass-bg)', 
-                  color: 'var(--text-main)', 
-                  border: '1px solid var(--glass-border)', 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  gap: '6px', 
-                  height: '42px', 
-                  padding: '0 16px', 
+                style={{
+                  background: 'var(--glass-bg)',
+                  color: 'var(--text-main)',
+                  border: '1px solid var(--glass-border)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  height: '42px',
+                  padding: '0 16px',
                   borderRadius: '12px',
                   fontSize: '13px',
                   cursor: 'pointer'
@@ -1000,18 +1000,18 @@ const Sellers = () => {
               >
                 <RefreshCw size={15} className={sellerProductsLoading ? 'animate-spin' : ''} /> Refresh
               </button>
-              <button 
-                onClick={exportSellerProducts} 
-                className="btn-primary" 
-                style={{ 
-                  background: 'var(--glass-bg)', 
-                  color: 'var(--text-main)', 
-                  border: '1px solid var(--glass-border)', 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  gap: '8px', 
-                  height: '42px', 
-                  padding: '0 18px', 
+              <button
+                onClick={exportSellerProducts}
+                className="btn-primary"
+                style={{
+                  background: 'var(--glass-bg)',
+                  color: 'var(--text-main)',
+                  border: '1px solid var(--glass-border)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  height: '42px',
+                  padding: '0 18px',
                   borderRadius: '12px',
                   fontSize: '13px',
                   cursor: 'pointer'
@@ -1024,14 +1024,14 @@ const Sellers = () => {
 
           {/* Alert banner if products are hidden */}
           {viewingSellerProducts.isProductVisible === false && (
-            <div style={{ 
-              background: 'rgba(239, 68, 68, 0.1)', 
-              border: '1px solid rgba(239, 68, 68, 0.25)', 
-              color: '#ef4444', 
-              padding: '14px 20px', 
-              borderRadius: '16px', 
-              display: 'flex', 
-              alignItems: 'center', 
+            <div style={{
+              background: 'rgba(239, 68, 68, 0.1)',
+              border: '1px solid rgba(239, 68, 68, 0.25)',
+              color: '#ef4444',
+              padding: '14px 20px',
+              borderRadius: '16px',
+              display: 'flex',
+              alignItems: 'center',
               justifyContent: 'space-between',
               gap: '14px',
               flexWrap: 'wrap'
@@ -1067,10 +1067,10 @@ const Sellers = () => {
           <div className="glass-card" style={{ padding: '16px 20px', borderRadius: '20px', display: 'flex', gap: '14px', flexWrap: 'wrap', alignItems: 'center' }}>
             <div style={{ flex: 1, minWidth: '220px', position: 'relative' }}>
               <Search size={16} style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-dim)' }} />
-              <input 
-                type="text" 
-                placeholder="Search by product name, ID or category..." 
-                className="input-field" 
+              <input
+                type="text"
+                placeholder="Search by product name, ID or category..."
+                className="input-field"
                 style={{ paddingLeft: '40px', height: '42px', borderRadius: '12px', width: '100%', fontSize: '13px' }}
                 value={productSearch}
                 onChange={e => setProductSearch(e.target.value)}
@@ -1161,8 +1161,8 @@ const Sellers = () => {
                             No products found
                           </p>
                           <p style={{ fontSize: '13px' }}>
-                            {sellerProducts.length === 0 
-                              ? `This seller (${viewingSellerProducts.businessName || viewingSellerProducts.name}) has not uploaded any products yet.` 
+                            {sellerProducts.length === 0
+                              ? `This seller (${viewingSellerProducts.businessName || viewingSellerProducts.name}) has not uploaded any products yet.`
                               : 'No products match your search or filter criteria.'}
                           </p>
                         </td>
@@ -1181,8 +1181,8 @@ const Sellers = () => {
                             {/* Product Image & Name */}
                             <td style={{ padding: '16px 24px' }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                                <img 
-                                  src={getFullUrl(p.imageUrl)} 
+                                <img
+                                  src={getFullUrl(p.imageUrl)}
                                   onError={(e) => { e.target.onerror = null; e.target.src = 'https://placehold.co/48x48?text=Product'; }}
                                   alt={p.name}
                                   style={{ width: '48px', height: '48px', borderRadius: '12px', objectFit: 'cover', background: 'var(--input-bg)', border: '1px solid var(--glass-border)' }}
@@ -1193,14 +1193,14 @@ const Sellers = () => {
                                       {p.name}
                                     </span>
                                     {isHidden && (
-                                      <span style={{ 
-                                        background: 'rgba(239, 68, 68, 0.15)', 
-                                        color: '#ef4444', 
-                                        border: '1px solid rgba(239, 68, 68, 0.35)', 
-                                        padding: '2px 7px', 
-                                        borderRadius: '6px', 
-                                        fontSize: '10px', 
-                                        fontWeight: 800, 
+                                      <span style={{
+                                        background: 'rgba(239, 68, 68, 0.15)',
+                                        color: '#ef4444',
+                                        border: '1px solid rgba(239, 68, 68, 0.35)',
+                                        padding: '2px 7px',
+                                        borderRadius: '6px',
+                                        fontSize: '10px',
+                                        fontWeight: 800,
                                         letterSpacing: '0.5px',
                                         display: 'inline-flex',
                                         alignItems: 'center',
@@ -1245,13 +1245,13 @@ const Sellers = () => {
                                 ₹{displayPrice.toLocaleString()}
                               </div>
                               {b2bPrice ? (
-                                <div style={{ 
-                                  fontSize: '11px', 
-                                  color: '#10b981', 
-                                  fontWeight: 700, 
-                                  background: 'rgba(16, 185, 129, 0.08)', 
-                                  padding: '2px 6px', 
-                                  borderRadius: '6px', 
+                                <div style={{
+                                  fontSize: '11px',
+                                  color: '#10b981',
+                                  fontWeight: 700,
+                                  background: 'rgba(16, 185, 129, 0.08)',
+                                  padding: '2px 6px',
+                                  borderRadius: '6px',
                                   display: 'inline-block',
                                   marginTop: '3px',
                                   border: '1px solid rgba(16, 185, 129, 0.2)'
@@ -1269,10 +1269,10 @@ const Sellers = () => {
                                 <span style={{ fontSize: '14px', fontWeight: 700, color: inStock ? 'var(--text-main)' : '#ef4444' }}>
                                   {stockCount}
                                 </span>
-                                <span style={{ 
-                                  padding: '3px 8px', 
-                                  borderRadius: '8px', 
-                                  fontSize: '10px', 
+                                <span style={{
+                                  padding: '3px 8px',
+                                  borderRadius: '8px',
+                                  fontSize: '10px',
                                   fontWeight: 700,
                                   background: inStock ? (stockCount <= 10 ? 'rgba(245, 158, 11, 0.1)' : 'rgba(34, 197, 94, 0.1)') : 'rgba(239, 68, 68, 0.1)',
                                   color: inStock ? (stockCount <= 10 ? '#f59e0b' : '#22c55e') : '#ef4444',
@@ -1296,10 +1296,10 @@ const Sellers = () => {
                             {/* Status */}
                             <td style={{ padding: '16px 20px' }}>
                               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
-                                <span style={{ 
-                                  padding: '5px 12px', 
-                                  borderRadius: '12px', 
-                                  fontSize: '10px', 
+                                <span style={{
+                                  padding: '5px 12px',
+                                  borderRadius: '12px',
+                                  fontSize: '10px',
                                   fontWeight: 800,
                                   textTransform: 'uppercase',
                                   letterSpacing: '0.5px',
@@ -1310,10 +1310,10 @@ const Sellers = () => {
                                   {inStock ? 'Active' : 'Inactive'}
                                 </span>
                                 {isHidden && (
-                                  <span style={{ 
-                                    padding: '3px 8px', 
-                                    borderRadius: '8px', 
-                                    fontSize: '9px', 
+                                  <span style={{
+                                    padding: '3px 8px',
+                                    borderRadius: '8px',
+                                    fontSize: '9px',
                                     fontWeight: 800,
                                     textTransform: 'uppercase',
                                     background: 'rgba(239, 68, 68, 0.12)',
@@ -1370,7 +1370,7 @@ const Sellers = () => {
           {/* Header & Back Button */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
-              <button 
+              <button
                 onClick={() => setViewingSellerHistory(null)}
                 className="glass-card"
                 style={{
@@ -1390,20 +1390,20 @@ const Sellers = () => {
               >
                 <ArrowLeft size={16} /> Back to Sellers
               </button>
-              
+
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                   <h2 style={{ fontSize: '24px', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.5px' }}>
                     {viewingSellerHistory.businessName || viewingSellerHistory.storeName || viewingSellerHistory.name}'s Business History
                   </h2>
-                  <span style={{ 
-                    background: 'rgba(16, 185, 129, 0.1)', 
-                    color: '#10b981', 
+                  <span style={{
+                    background: 'rgba(16, 185, 129, 0.1)',
+                    color: '#10b981',
                     border: '1px solid rgba(16, 185, 129, 0.25)',
-                    padding: '4px 12px', 
-                    borderRadius: '20px', 
-                    fontSize: '12px', 
-                    fontWeight: 700 
+                    padding: '4px 12px',
+                    borderRadius: '20px',
+                    fontSize: '12px',
+                    fontWeight: 700
                   }}>
                     {sellerHistoryCounts.all || sellerHistoryRows.length} Total Records
                   </span>
@@ -1421,18 +1421,18 @@ const Sellers = () => {
             </div>
 
             <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-              <button 
+              <button
                 onClick={refreshSellerHistory}
                 className="btn-primary"
-                style={{ 
-                  background: 'var(--glass-bg)', 
-                  color: 'var(--text-main)', 
-                  border: '1px solid var(--glass-border)', 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  gap: '6px', 
-                  height: '42px', 
-                  padding: '0 16px', 
+                style={{
+                  background: 'var(--glass-bg)',
+                  color: 'var(--text-main)',
+                  border: '1px solid var(--glass-border)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  height: '42px',
+                  padding: '0 16px',
                   borderRadius: '12px',
                   fontSize: '13px',
                   cursor: 'pointer'
@@ -1441,18 +1441,18 @@ const Sellers = () => {
               >
                 <RefreshCw size={15} className={sellerHistoryLoading ? 'animate-spin' : ''} /> Refresh
               </button>
-              <button 
-                onClick={() => exportSellerHistory('csv')} 
-                className="btn-primary" 
-                style={{ 
-                  background: 'var(--glass-bg)', 
-                  color: 'var(--text-main)', 
-                  border: '1px solid var(--glass-border)', 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  gap: '8px', 
-                  height: '42px', 
-                  padding: '0 18px', 
+              <button
+                onClick={() => exportSellerHistory('csv')}
+                className="btn-primary"
+                style={{
+                  background: 'var(--glass-bg)',
+                  color: 'var(--text-main)',
+                  border: '1px solid var(--glass-border)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  height: '42px',
+                  padding: '0 18px',
                   borderRadius: '12px',
                   fontSize: '13px',
                   cursor: 'pointer'
@@ -1460,18 +1460,18 @@ const Sellers = () => {
               >
                 <Download size={15} /> Export CSV
               </button>
-              <button 
-                onClick={() => exportSellerHistory('xlsx')} 
-                className="btn-primary" 
-                style={{ 
-                  background: 'var(--glass-bg)', 
-                  color: 'var(--text-main)', 
-                  border: '1px solid var(--glass-border)', 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  gap: '8px', 
-                  height: '42px', 
-                  padding: '0 18px', 
+              <button
+                onClick={() => exportSellerHistory('xlsx')}
+                className="btn-primary"
+                style={{
+                  background: 'var(--glass-bg)',
+                  color: 'var(--text-main)',
+                  border: '1px solid var(--glass-border)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  height: '42px',
+                  padding: '0 18px',
                   borderRadius: '12px',
                   fontSize: '13px',
                   cursor: 'pointer'
@@ -1518,7 +1518,7 @@ const Sellers = () => {
                 }}
               >
                 <span>{tab.label}</span>
-                <span style={{ 
+                <span style={{
                   background: sellerHistoryCategory === tab.id ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.06)',
                   padding: '2px 7px',
                   borderRadius: '10px',
@@ -1535,10 +1535,10 @@ const Sellers = () => {
           <div className="glass-card" style={{ padding: '16px 20px', borderRadius: '20px', display: 'flex', gap: '14px', flexWrap: 'wrap', alignItems: 'center' }}>
             <div style={{ flex: 1, minWidth: '220px', position: 'relative' }}>
               <Search size={16} style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-dim)' }} />
-              <input 
-                type="text" 
-                placeholder="Search Order ID, customer, phone, or activity..." 
-                className="input-field" 
+              <input
+                type="text"
+                placeholder="Search Order ID, customer, phone, or activity..."
+                className="input-field"
                 value={sellerHistorySearch}
                 onChange={e => setSellerHistorySearch(e.target.value)}
                 onKeyDown={e => {
@@ -1718,17 +1718,17 @@ const Sellers = () => {
 
                       const statusBg = isDelivered ? 'rgba(34, 197, 94, 0.12)'
                         : isCancelled ? 'rgba(239, 68, 68, 0.12)'
-                        : isOutForDelivery ? 'rgba(59, 130, 246, 0.12)'
-                        : isPacked ? 'rgba(6, 182, 212, 0.12)'
-                        : isReturned ? 'rgba(168, 85, 247, 0.12)'
-                        : 'rgba(245, 158, 11, 0.12)';
+                          : isOutForDelivery ? 'rgba(59, 130, 246, 0.12)'
+                            : isPacked ? 'rgba(6, 182, 212, 0.12)'
+                              : isReturned ? 'rgba(168, 85, 247, 0.12)'
+                                : 'rgba(245, 158, 11, 0.12)';
 
                       const statusColor = isDelivered ? '#22c55e'
                         : isCancelled ? '#ef4444'
-                        : isOutForDelivery ? '#3b82f6'
-                        : isPacked ? '#06b6d4'
-                        : isReturned ? '#a855f7'
-                        : '#f59e0b';
+                          : isOutForDelivery ? '#3b82f6'
+                            : isPacked ? '#06b6d4'
+                              : isReturned ? '#a855f7'
+                                : '#f59e0b';
 
                       return (
                         <tr key={row.id} style={{ borderBottom: '1px solid var(--border-color)', transition: '0.2s' }}>
@@ -2135,26 +2135,26 @@ const Sellers = () => {
               <p style={{ color: 'var(--text-dim)', fontSize: '14px' }}>Validate and manage your platform's merchant network</p>
             </div>
             <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
-              <button 
-                onClick={exportSellers} 
-                className="btn-primary" 
-                style={{ 
-                  background: 'var(--glass-bg)', 
-                  color: 'var(--text-main)', 
-                  border: '1px solid var(--glass-border)', 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  gap: '8px', 
-                  height: '48px', 
-                  padding: '0 24px', 
-                  borderRadius: '16px' 
+              <button
+                onClick={exportSellers}
+                className="btn-primary"
+                style={{
+                  background: 'var(--glass-bg)',
+                  color: 'var(--text-main)',
+                  border: '1px solid var(--glass-border)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  height: '48px',
+                  padding: '0 24px',
+                  borderRadius: '16px'
                 }}
               >
                 <Download size={18} /> Export
               </button>
-              <button 
-                className="btn-primary" 
-                style={{ display: 'flex', alignItems: 'center', gap: '10px', height: '48px', padding: '0 24px', borderRadius: '16px' }} 
+              <button
+                className="btn-primary"
+                style={{ display: 'flex', alignItems: 'center', gap: '10px', height: '48px', padding: '0 24px', borderRadius: '16px' }}
                 onClick={() => setShowCreate(!showCreate)}
               >
                 {showCreate ? <X size={20} /> : <UserPlus size={20} />}
@@ -2184,10 +2184,10 @@ const Sellers = () => {
           </div>
 
           {status.message && (
-            <div style={{ 
-              background: status.type === 'success' ? 'rgba(34, 197, 94, 0.1)' : 'rgba(239, 68, 68, 0.1)', 
-              border: `1px solid ${status.type === 'success' ? 'rgba(34, 197, 94, 0.2)' : 'rgba(239, 68, 68, 0.2)'}`, 
-              color: status.type === 'success' ? '#22c55e' : '#ef4444', 
+            <div style={{
+              background: status.type === 'success' ? 'rgba(34, 197, 94, 0.1)' : 'rgba(239, 68, 68, 0.1)',
+              border: `1px solid ${status.type === 'success' ? 'rgba(34, 197, 94, 0.2)' : 'rgba(239, 68, 68, 0.2)'}`,
+              color: status.type === 'success' ? '#22c55e' : '#ef4444',
               padding: '16px 24px', borderRadius: '16px', display: 'flex', alignItems: 'center', gap: '12px',
               animation: 'slideDown 0.3s ease-out'
             }}>
@@ -2206,16 +2206,16 @@ const Sellers = () => {
                 <div className="grid-responsive" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '20px', marginBottom: '20px' }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Full Name</label>
-                    <input type="text" placeholder="John Doe" className="input-field" required value={createData.name} onChange={e => setCreateData({...createData, name: e.target.value})} />
+                    <input type="text" placeholder="John Doe" className="input-field" required value={createData.name} onChange={e => setCreateData({ ...createData, name: e.target.value })} />
                   </div>
                   <div>
                     <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Email Address</label>
-                    <input type="email" placeholder="john@example.com" className="input-field" required value={createData.email} onChange={e => setCreateData({...createData, email: e.target.value})} />
+                    <input type="email" placeholder="john@example.com" className="input-field" required value={createData.email} onChange={e => setCreateData({ ...createData, email: e.target.value })} />
                   </div>
                   <div>
                     <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Secure Password</label>
                     <div style={{ position: 'relative' }}>
-                      <input type={showCreatePassword ? "text" : "password"} placeholder="••••••••" className="input-field" style={{ width: '100%', paddingRight: '40px' }} required value={createData.password} onChange={e => setCreateData({...createData, password: e.target.value})} />
+                      <input type={showCreatePassword ? "text" : "password"} placeholder="••••••••" className="input-field" style={{ width: '100%', paddingRight: '40px' }} required value={createData.password} onChange={e => setCreateData({ ...createData, password: e.target.value })} />
                       <button type="button" onClick={() => setShowCreatePassword(!showCreatePassword)} style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         {showCreatePassword ? <EyeOff size={18} /> : <Eye size={18} />}
                       </button>
@@ -2225,20 +2225,20 @@ const Sellers = () => {
                 <div className="grid-responsive" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '20px', marginBottom: '24px' }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Company Name</label>
-                    <input type="text" placeholder="e.g. Acme Corp" className="input-field" value={createData.businessName} onChange={e => setCreateData({...createData, businessName: e.target.value})} />
+                    <input type="text" placeholder="e.g. Acme Corp" className="input-field" value={createData.businessName} onChange={e => setCreateData({ ...createData, businessName: e.target.value })} />
                   </div>
                   <div>
                     <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Allowed Credit Days</label>
-                    <input type="number" placeholder="e.g. 7" className="input-field" value={createData.creditDays} onChange={e => setCreateData({...createData, creditDays: Number(e.target.value) || 0})} min="0" />
+                    <input type="number" placeholder="e.g. 7" className="input-field" value={createData.creditDays} onChange={e => setCreateData({ ...createData, creditDays: Number(e.target.value) || 0 })} min="0" />
                   </div>
                   <div>
                     <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Business Type (Optional)</label>
                     <div style={{ display: 'flex', gap: '16px', alignItems: 'center', height: '48px', background: 'var(--input-bg)', padding: '0 16px', borderRadius: '16px', border: '1px solid var(--glass-border)' }}>
                       <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '14px', color: 'var(--text-main)', fontWeight: 600 }}>
-                        <input type="checkbox" checked={createData.b2b} onChange={e => setCreateData({...createData, b2b: e.target.checked})} style={{ width: '16px', height: '16px', accentColor: '#6366f1' }} /> B2B
+                        <input type="checkbox" checked={createData.b2b} onChange={e => setCreateData({ ...createData, b2b: e.target.checked })} style={{ width: '16px', height: '16px', accentColor: '#6366f1' }} /> B2B
                       </label>
                       <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '14px', color: 'var(--text-main)', fontWeight: 600 }}>
-                        <input type="checkbox" checked={createData.b2c} onChange={e => setCreateData({...createData, b2c: e.target.checked})} style={{ width: '16px', height: '16px', accentColor: '#6366f1' }} /> B2C
+                        <input type="checkbox" checked={createData.b2c} onChange={e => setCreateData({ ...createData, b2c: e.target.checked })} style={{ width: '16px', height: '16px', accentColor: '#6366f1' }} /> B2C
                       </label>
                     </div>
                   </div>
@@ -2266,10 +2266,10 @@ const Sellers = () => {
           <div className="flex-responsive" style={{ display: 'flex', gap: '16px' }}>
             <div style={{ flex: 1, position: 'relative' }}>
               <Search size={18} style={{ position: 'absolute', left: '16px', top: '15px', color: 'var(--text-dim)' }} />
-              <input 
-                type="text" 
-                placeholder="Search by name, business or email..." 
-                className="input-field" 
+              <input
+                type="text"
+                placeholder="Search by name, business or email..."
+                className="input-field"
                 style={{ paddingLeft: '48px', height: '48px', borderRadius: '16px' }}
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
@@ -2341,10 +2341,10 @@ const Sellers = () => {
                         <tr key={seller._id} style={{ borderBottom: '1px solid var(--glass-border)', transition: '0.2s' }} className="hover-row">
                           <td style={{ padding: '20px 24px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                              <div style={{ 
-                                width: '44px', height: '44px', borderRadius: '14px', 
-                                background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', 
-                                color: 'var(--text-main)', display: 'flex', alignItems: 'center', justifyContent: 'center', 
+                              <div style={{
+                                width: '44px', height: '44px', borderRadius: '14px',
+                                background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+                                color: 'var(--text-main)', display: 'flex', alignItems: 'center', justifyContent: 'center',
                                 fontWeight: 700, fontSize: '18px', boxShadow: '0 4px 12px rgba(99, 102, 241, 0.3)'
                               }}>
                                 {seller.name[0]}
@@ -2370,18 +2370,18 @@ const Sellers = () => {
                               <span>{seller.phone || 'No phone'}</span>
                               <span style={{ width: '4px', height: '4px', borderRadius: '50%', background: 'var(--glass-border)' }} />
                               <span style={{ color: '#6366f1', fontWeight: 700, background: 'rgba(99, 102, 241, 0.08)', padding: '2px 8px', borderRadius: '6px', fontSize: '11px', border: '1px solid rgba(99, 102, 241, 0.15)' }}>{seller.creditDays || 0} Credit Days</span>
-                              
+
                               {/* Product Visibility Badge */}
                               {seller.isProductVisible === false && (
                                 <>
                                   <span style={{ width: '4px', height: '4px', borderRadius: '50%', background: 'var(--glass-border)' }} />
-                                  <span style={{ 
-                                    color: '#ef4444', 
-                                    fontWeight: 800, 
-                                    background: 'rgba(239, 68, 68, 0.1)', 
-                                    padding: '2px 8px', 
-                                    borderRadius: '6px', 
-                                    fontSize: '11px', 
+                                  <span style={{
+                                    color: '#ef4444',
+                                    fontWeight: 800,
+                                    background: 'rgba(239, 68, 68, 0.1)',
+                                    padding: '2px 8px',
+                                    borderRadius: '6px',
+                                    fontSize: '11px',
                                     border: '1px solid rgba(239, 68, 68, 0.25)',
                                     display: 'inline-flex',
                                     alignItems: 'center',
@@ -2403,19 +2403,19 @@ const Sellers = () => {
                             </div>
                           </td>
                           <td style={{ padding: '20px 24px' }}>
-                            <span style={{ 
-                              padding: '6px 14px', 
-                              borderRadius: '12px', 
-                              fontSize: '10px', 
+                            <span style={{
+                              padding: '6px 14px',
+                              borderRadius: '12px',
+                              fontSize: '10px',
                               fontWeight: 800,
                               textTransform: 'uppercase',
                               letterSpacing: '0.5px',
-                              background: 
-                                seller.status === 'approved' ? 'rgba(34, 197, 94, 0.1)' : 
-                                seller.status === 'rejected' ? 'rgba(239, 68, 68, 0.1)' : 'rgba(245, 158, 11, 0.1)',
-                              color: 
-                                seller.status === 'approved' ? '#22c55e' : 
-                                seller.status === 'rejected' ? '#ef4444' : '#f59e0b'
+                              background:
+                                seller.status === 'approved' ? 'rgba(34, 197, 94, 0.1)' :
+                                  seller.status === 'rejected' ? 'rgba(239, 68, 68, 0.1)' : 'rgba(245, 158, 11, 0.1)',
+                              color:
+                                seller.status === 'approved' ? '#22c55e' :
+                                  seller.status === 'rejected' ? '#ef4444' : '#f59e0b'
                             }}>
                               {seller.status || 'pending'}
                             </span>
@@ -2424,20 +2424,20 @@ const Sellers = () => {
                           <td style={{ padding: '20px 24px', textAlign: 'right', minWidth: '460px' }}>
                             <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'nowrap' }}>
                               {/* Eye Icon - View Seller Products */}
-                              <button 
+                              <button
                                 onClick={() => handleViewSellerProducts(seller)}
-                                style={{ 
-                                  background: 'rgba(99, 102, 241, 0.1)', 
-                                  border: '1px solid rgba(99, 102, 241, 0.25)', 
-                                  color: '#6366f1', 
-                                  padding: '8px 12px', 
-                                  borderRadius: '10px', 
-                                  cursor: 'pointer', 
-                                  fontSize: '11px', 
-                                  fontWeight: 700, 
-                                  display: 'inline-flex', 
-                                  alignItems: 'center', 
-                                  gap: '6px', 
+                                style={{
+                                  background: 'rgba(99, 102, 241, 0.1)',
+                                  border: '1px solid rgba(99, 102, 241, 0.25)',
+                                  color: '#6366f1',
+                                  padding: '8px 12px',
+                                  borderRadius: '10px',
+                                  cursor: 'pointer',
+                                  fontSize: '11px',
+                                  fontWeight: 700,
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '6px',
                                   transition: '0.2s',
                                   whiteSpace: 'nowrap'
                                 }}
@@ -2447,20 +2447,20 @@ const Sellers = () => {
                               </button>
 
                               {/* History Icon - View Seller History */}
-                              <button 
+                              <button
                                 onClick={() => handleViewSellerHistory(seller)}
-                                style={{ 
-                                  background: 'rgba(16, 185, 129, 0.12)', 
-                                  border: '1px solid rgba(16, 185, 129, 0.3)', 
-                                  color: '#10b981', 
-                                  padding: '8px 13px', 
-                                  borderRadius: '10px', 
-                                  cursor: 'pointer', 
-                                  fontSize: '11px', 
-                                  fontWeight: 700, 
-                                  display: 'inline-flex', 
-                                  alignItems: 'center', 
-                                  gap: '6px', 
+                                style={{
+                                  background: 'rgba(16, 185, 129, 0.12)',
+                                  border: '1px solid rgba(16, 185, 129, 0.3)',
+                                  color: '#10b981',
+                                  padding: '8px 13px',
+                                  borderRadius: '10px',
+                                  cursor: 'pointer',
+                                  fontSize: '11px',
+                                  fontWeight: 700,
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '6px',
                                   transition: '0.2s',
                                   whiteSpace: 'nowrap'
                                 }}
@@ -2469,35 +2469,35 @@ const Sellers = () => {
                                 <History size={13} /> View History
                               </button>
 
-                              <button 
+                              <button
                                 onClick={() => { setSelectedSeller(seller); setShowDetails(true); }}
-                                style={{ 
-                                  background: 'rgba(99, 102, 241, 0.08)', border: '1px solid rgba(99, 102, 241, 0.2)', color: 'var(--text-main)', 
-                                  padding: '8px 14px', borderRadius: '10px', cursor: 'pointer', 
-                                  fontSize: '11px', fontWeight: 700, display: 'inline-flex', 
+                                style={{
+                                  background: 'rgba(99, 102, 241, 0.08)', border: '1px solid rgba(99, 102, 241, 0.2)', color: 'var(--text-main)',
+                                  padding: '8px 14px', borderRadius: '10px', cursor: 'pointer',
+                                  fontSize: '11px', fontWeight: 700, display: 'inline-flex',
                                   alignItems: 'center', gap: '6px', transition: '0.2s'
                                 }}
                                 title="Audit Merchant Documents"
                               >
                                 <ExternalLink size={12} /> Audit Docs
                               </button>
-                              <button 
+                              <button
                                 onClick={() => openMerchantEditor(seller)}
-                                style={{ 
-                                  background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.2)', color: '#f59e0b', 
-                                  padding: '8px 12px', borderRadius: '10px', cursor: 'pointer', 
-                                  fontSize: '11px', fontWeight: 700, display: 'inline-flex', 
+                                style={{
+                                  background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.2)', color: '#f59e0b',
+                                  padding: '8px 12px', borderRadius: '10px', cursor: 'pointer',
+                                  fontSize: '11px', fontWeight: 700, display: 'inline-flex',
                                   alignItems: 'center', gap: '6px', transition: '0.2s'
                                 }}
                                 title="Edit Merchant Profile"
                               >
                                 <Edit2 size={12} /> Edit
                               </button>
-                              <button 
+                              <button
                                 onClick={() => handleDeleteSeller(seller._id)}
-                                style={{ 
-                                  background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.2)', color: '#ef4444', 
-                                  padding: '8px', borderRadius: '10px', cursor: 'pointer', 
+                                style={{
+                                  background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.2)', color: '#ef4444',
+                                  padding: '8px', borderRadius: '10px', cursor: 'pointer',
                                   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', transition: '0.2s'
                                 }}
                                 title="Delete Merchant Account"
@@ -2526,8 +2526,8 @@ const Sellers = () => {
                 <h3 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-main)' }}>Product Specification</h3>
                 <p style={{ fontSize: '12px', color: 'var(--text-dim)' }}>ID: #{selectedProductPreview._id}</p>
               </div>
-              <button 
-                onClick={() => setSelectedProductPreview(null)} 
+              <button
+                onClick={() => setSelectedProductPreview(null)}
                 style={{ background: 'rgba(0,0,0,0.06)', border: 'none', color: 'var(--text-dim)', cursor: 'pointer', padding: '8px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
               >
                 <X size={16} />
@@ -2536,8 +2536,8 @@ const Sellers = () => {
 
             <div style={{ padding: '24px', maxHeight: '75vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '20px' }}>
               <div style={{ display: 'flex', gap: '18px', alignItems: 'center' }}>
-                <img 
-                  src={getFullUrl(selectedProductPreview.imageUrl)} 
+                <img
+                  src={getFullUrl(selectedProductPreview.imageUrl)}
                   onError={(e) => { e.target.onerror = null; e.target.src = 'https://placehold.co/100x100?text=Product'; }}
                   alt={selectedProductPreview.name}
                   style={{ width: '90px', height: '90px', borderRadius: '16px', objectFit: 'cover', border: '1px solid var(--glass-border)', background: 'var(--input-bg)' }}
@@ -2555,13 +2555,13 @@ const Sellers = () => {
                         {selectedProductPreview.subCategoryId.name}
                       </span>
                     )}
-                    <span style={{ 
-                      fontSize: '11px', 
-                      background: selectedProductPreview.stock > 0 ? 'rgba(34, 197, 94, 0.1)' : 'rgba(239, 68, 68, 0.1)', 
-                      color: selectedProductPreview.stock > 0 ? '#22c55e' : '#ef4444', 
-                      padding: '3px 8px', 
-                      borderRadius: '6px', 
-                      fontWeight: 700 
+                    <span style={{
+                      fontSize: '11px',
+                      background: selectedProductPreview.stock > 0 ? 'rgba(34, 197, 94, 0.1)' : 'rgba(239, 68, 68, 0.1)',
+                      color: selectedProductPreview.stock > 0 ? '#22c55e' : '#ef4444',
+                      padding: '3px 8px',
+                      borderRadius: '6px',
+                      fontWeight: 700
                     }}>
                       {selectedProductPreview.stock > 0 ? `In Stock (${selectedProductPreview.stock})` : 'Out of Stock'}
                     </span>
@@ -2676,22 +2676,22 @@ const Sellers = () => {
                 <X size={16} />
               </button>
             </div>
-            
+
             <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '16px', maxHeight: '75vh', overflowY: 'auto' }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div style={{ gridColumn: '1/-1', padding: '12px 16px', background: 'var(--input-bg)', borderRadius: '14px', border: '1px solid var(--glass-border)' }}>
-                   <label style={{ display: 'block', fontSize: '9px', fontWeight: 800, color: 'var(--primary)', textTransform: 'uppercase', marginBottom: '4px', letterSpacing: '0.5px' }}>Business Identity</label>
-                   <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-main)' }}>{selectedSeller.businessName || 'Name not provided'}</div>
-                   <div style={{ fontSize: '12px', color: 'var(--text-dim)', marginTop: '2px', lineHeight: '1.4' }}>{selectedSeller.businessAddress || 'Address not listed'}</div>
+                  <label style={{ display: 'block', fontSize: '9px', fontWeight: 800, color: 'var(--primary)', textTransform: 'uppercase', marginBottom: '4px', letterSpacing: '0.5px' }}>Business Identity</label>
+                  <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-main)' }}>{selectedSeller.businessName || 'Name not provided'}</div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-dim)', marginTop: '2px', lineHeight: '1.4' }}>{selectedSeller.businessAddress || 'Address not listed'}</div>
                 </div>
-                
+
                 <div style={{ padding: '10px 14px', background: 'var(--input-bg)', borderRadius: '12px', border: '1px solid var(--glass-border)' }}>
-                   <label style={{ display: 'block', fontSize: '9px', fontWeight: 800, color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: '2px' }}>GST Registration</label>
-                   <div style={{ fontSize: '13px', fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-main)' }}>{selectedSeller.gstNumber || 'N/A'}</div>
+                  <label style={{ display: 'block', fontSize: '9px', fontWeight: 800, color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: '2px' }}>GST Registration</label>
+                  <div style={{ fontSize: '13px', fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-main)' }}>{selectedSeller.gstNumber || 'N/A'}</div>
                 </div>
                 <div style={{ padding: '10px 14px', background: 'var(--input-bg)', borderRadius: '12px', border: '1px solid var(--glass-border)' }}>
-                   <label style={{ display: 'block', fontSize: '9px', fontWeight: 800, color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: '2px' }}>PAN Card No.</label>
-                   <div style={{ fontSize: '13px', fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-main)' }}>{selectedSeller.panNumber || 'N/A'}</div>
+                  <label style={{ display: 'block', fontSize: '9px', fontWeight: 800, color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: '2px' }}>PAN Card No.</label>
+                  <div style={{ fontSize: '13px', fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-main)' }}>{selectedSeller.panNumber || 'N/A'}</div>
                 </div>
                 {(() => {
                   const bank = getSellerBankDetails(selectedSeller);
@@ -2721,22 +2721,22 @@ const Sellers = () => {
                 })()}
 
                 <div style={{ gridColumn: '1/-1', padding: '12px 16px', background: 'var(--input-bg)', borderRadius: '14px', border: '1px solid var(--glass-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-                   <div>
-                     <label style={{ display: 'block', fontSize: '9px', fontWeight: 800, color: 'var(--primary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Payment Terms</label>
-                     <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-dim)' }}>Allowed Credit Terms</span>
-                   </div>
-                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                     <input 
-                       type="number" 
-                       className="input-field" 
-                       style={{ width: '80px', height: '32px', margin: 0, padding: '0 8px', fontSize: '13px', textAlign: 'center', borderRadius: '8px' }}
-                       value={selectedSeller.creditDays || 0}
-                       onChange={(e) => setSelectedSeller({ ...selectedSeller, creditDays: Number(e.target.value) || 0 })}
-                       placeholder="Days"
-                       min="0"
-                     />
-                     <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-dim)' }}>Days</span>
-                   </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '9px', fontWeight: 800, color: 'var(--primary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Payment Terms</label>
+                    <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-dim)' }}>Allowed Credit Terms</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <input
+                      type="number"
+                      className="input-field"
+                      style={{ width: '80px', height: '32px', margin: 0, padding: '0 8px', fontSize: '13px', textAlign: 'center', borderRadius: '8px' }}
+                      value={selectedSeller.creditDays || 0}
+                      onChange={(e) => setSelectedSeller({ ...selectedSeller, creditDays: Number(e.target.value) || 0 })}
+                      placeholder="Days"
+                      min="0"
+                    />
+                    <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-dim)' }}>Days</span>
+                  </div>
                 </div>
               </div>
 
@@ -2749,17 +2749,17 @@ const Sellers = () => {
                   { label: 'RMC/AMPC', val: selectedSeller.rmcAmpcDoc },
                   { label: 'Food License', val: selectedSeller.foodLicenseDoc },
                 ].map((doc, idx) => (
-                  <div key={idx} style={{ 
-                    border: '1px solid var(--glass-border)', borderRadius: '12px', padding: '12px', 
-                    textAlign: 'center', background: 'var(--input-bg)', display: 'flex', flexDirection: 'column', 
-                    justifyContent: 'space-between', minHeight: '90px' 
+                  <div key={idx} style={{
+                    border: '1px solid var(--glass-border)', borderRadius: '12px', padding: '12px',
+                    textAlign: 'center', background: 'var(--input-bg)', display: 'flex', flexDirection: 'column',
+                    justifyContent: 'space-between', minHeight: '90px'
                   }}>
                     <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-dim)' }}>{doc.label}</span>
                     {doc.val ? (
-                      <a 
-                        href={getFullUrl(doc.val)} 
-                        target="_blank" 
-                        rel="noreferrer" 
+                      <a
+                        href={getFullUrl(doc.val)}
+                        target="_blank"
+                        rel="noreferrer"
                         style={{ color: '#6366f1', fontSize: '11px', textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', marginTop: '6px', fontWeight: 600 }}
                       >
                         <ImageIcon size={12} /> View File
@@ -2774,14 +2774,14 @@ const Sellers = () => {
 
             <div style={{ padding: '16px 24px', borderTop: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.01)' }}>
               <div style={{ display: 'flex', gap: '8px' }}>
-                <button 
+                <button
                   onClick={() => handleUpdateStatus(selectedSeller._id, 'approved', true)}
                   disabled={updating}
                   style={{ background: '#22c55e', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '10px', fontSize: '12px', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
                 >
                   <CheckCircle2 size={14} /> Approve Account
                 </button>
-                <button 
+                <button
                   onClick={() => handleUpdateStatus(selectedSeller._id, 'rejected', false)}
                   disabled={updating}
                   style={{ background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', border: '1px solid rgba(239, 68, 68, 0.2)', padding: '8px 16px', borderRadius: '10px', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
@@ -2790,10 +2790,10 @@ const Sellers = () => {
                 </button>
               </div>
 
-              <button 
-                type="button" 
-                className="btn-primary" 
-                style={{ background: 'transparent', color: 'var(--text-dim)', border: '1px solid var(--glass-border)', padding: '0 16px', height: '36px', fontSize: '12px' }} 
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ background: 'transparent', color: 'var(--text-dim)', border: '1px solid var(--glass-border)', padding: '0 16px', height: '36px', fontSize: '12px' }}
                 onClick={() => setShowDetails(false)}
               >
                 Close Audit
@@ -2819,22 +2819,22 @@ const Sellers = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Full Name</label>
-                    <input type="text" className="input-field" required value={editData.name || ''} onChange={e => setEditData({...editData, name: e.target.value})} />
+                    <input type="text" className="input-field" required value={editData.name || ''} onChange={e => setEditData({ ...editData, name: e.target.value })} />
                   </div>
                   <div>
                     <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Email Address</label>
-                    <input type="email" className="input-field" required value={editData.email || ''} onChange={e => setEditData({...editData, email: e.target.value})} />
+                    <input type="email" className="input-field" required value={editData.email || ''} onChange={e => setEditData({ ...editData, email: e.target.value })} />
                   </div>
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Phone Number</label>
-                    <input type="text" className="input-field" value={editData.phone || ''} onChange={e => setEditData({...editData, phone: e.target.value})} />
+                    <input type="text" className="input-field" value={editData.phone || ''} onChange={e => setEditData({ ...editData, phone: e.target.value })} />
                   </div>
                   <div>
                     <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Allowed Credit Days</label>
-                    <input type="number" className="input-field" value={editData.creditDays || 0} onChange={e => setEditData({...editData, creditDays: e.target.value})} min="0" />
+                    <input type="number" className="input-field" value={editData.creditDays || 0} onChange={e => setEditData({ ...editData, creditDays: e.target.value })} min="0" />
                   </div>
                 </div>
 
@@ -2846,17 +2846,17 @@ const Sellers = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Company / Store Name</label>
-                    <input type="text" className="input-field" value={editData.businessName || ''} onChange={e => setEditData({...editData, businessName: e.target.value})} />
+                    <input type="text" className="input-field" value={editData.businessName || ''} onChange={e => setEditData({ ...editData, businessName: e.target.value })} />
                   </div>
                   <div>
                     <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>GST Number</label>
-                    <input type="text" className="input-field" value={editData.gstNumber || ''} onChange={e => setEditData({...editData, gstNumber: e.target.value})} />
+                    <input type="text" className="input-field" value={editData.gstNumber || ''} onChange={e => setEditData({ ...editData, gstNumber: e.target.value })} />
                   </div>
                 </div>
 
                 <div>
                   <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Business Address</label>
-                  <textarea className="input-field" style={{ height: '80px', padding: '12px' }} value={editData.businessAddress || ''} onChange={e => setEditData({...editData, businessAddress: e.target.value})} />
+                  <textarea className="input-field" style={{ height: '80px', padding: '12px' }} value={editData.businessAddress || ''} onChange={e => setEditData({ ...editData, businessAddress: e.target.value })} />
                 </div>
 
                 <div style={{ padding: '16px 20px', borderRadius: '18px', background: 'var(--input-bg)', border: '1px solid var(--glass-border)', display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -2882,19 +2882,19 @@ const Sellers = () => {
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                     <div>
                       <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Branch Name</label>
-                      <input type="text" placeholder="Enter branch name" className="input-field" value={editData.branchName || ''} onChange={e => setEditData({...editData, branchName: e.target.value})} />
+                      <input type="text" placeholder="Enter branch name" className="input-field" value={editData.branchName || ''} onChange={e => setEditData({ ...editData, branchName: e.target.value })} />
                     </div>
                     <div>
                       <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Account Holder Name</label>
-                      <input type="text" placeholder="Enter account holder name" className="input-field" value={editData.accountHolderName || ''} onChange={e => setEditData({...editData, accountHolderName: e.target.value})} />
+                      <input type="text" placeholder="Enter account holder name" className="input-field" value={editData.accountHolderName || ''} onChange={e => setEditData({ ...editData, accountHolderName: e.target.value })} />
                     </div>
                     <div>
                       <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Account No</label>
-                      <input type="text" placeholder="Enter account number" className="input-field" style={{ fontFamily: 'monospace' }} value={editData.accountNumber || ''} onChange={e => setEditData({...editData, accountNumber: e.target.value})} />
+                      <input type="text" placeholder="Enter account number" className="input-field" style={{ fontFamily: 'monospace' }} value={editData.accountNumber || ''} onChange={e => setEditData({ ...editData, accountNumber: e.target.value })} />
                     </div>
                     <div>
                       <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>IFSC Code</label>
-                      <input type="text" placeholder="e.g. SBIN0001234" className="input-field" style={{ fontFamily: 'monospace' }} value={editData.ifscCode || ''} onChange={e => setEditData({...editData, ifscCode: e.target.value.toUpperCase()})} />
+                      <input type="text" placeholder="e.g. SBIN0001234" className="input-field" style={{ fontFamily: 'monospace' }} value={editData.ifscCode || ''} onChange={e => setEditData({ ...editData, ifscCode: e.target.value.toUpperCase() })} />
                     </div>
                   </div>
                 </div>
@@ -2910,7 +2910,7 @@ const Sellers = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Verification Status</label>
-                    <select className="input-field" value={editData.status || 'pending'} onChange={e => setEditData({...editData, status: e.target.value, isVerified: e.target.value === 'approved'})}>
+                    <select className="input-field" value={editData.status || 'pending'} onChange={e => setEditData({ ...editData, status: e.target.value, isVerified: e.target.value === 'approved' })}>
                       <option value="pending">Pending Review (Limited Access)</option>
                       <option value="approved">Approved & Verified (Full Access)</option>
                       <option value="rejected">Rejected / Blocked</option>
@@ -2920,10 +2920,10 @@ const Sellers = () => {
                     <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', marginBottom: '8px', textTransform: 'uppercase' }}>Business Type</label>
                     <div style={{ display: 'flex', gap: '16px', alignItems: 'center', height: '48px', background: 'var(--input-bg)', padding: '0 16px', borderRadius: '16px', border: '1px solid var(--glass-border)' }}>
                       <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '14px', color: 'var(--text-main)', fontWeight: 600 }}>
-                        <input type="checkbox" checked={editData.b2b || false} onChange={e => setEditData({...editData, b2b: e.target.checked})} style={{ width: '16px', height: '16px', accentColor: '#6366f1' }} /> B2B
+                        <input type="checkbox" checked={editData.b2b || false} onChange={e => setEditData({ ...editData, b2b: e.target.checked })} style={{ width: '16px', height: '16px', accentColor: '#6366f1' }} /> B2B
                       </label>
                       <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '14px', color: 'var(--text-main)', fontWeight: 600 }}>
-                        <input type="checkbox" checked={editData.b2c || false} onChange={e => setEditData({...editData, b2c: e.target.checked})} style={{ width: '16px', height: '16px', accentColor: '#6366f1' }} /> B2C
+                        <input type="checkbox" checked={editData.b2c || false} onChange={e => setEditData({ ...editData, b2c: e.target.checked })} style={{ width: '16px', height: '16px', accentColor: '#6366f1' }} /> B2C
                       </label>
                     </div>
                   </div>
@@ -2940,11 +2940,11 @@ const Sellers = () => {
                 />
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '8px' }}>
-                  <input 
-                    type="checkbox" 
+                  <input
+                    type="checkbox"
                     id="isVerified"
-                    checked={editData.isVerified || false} 
-                    onChange={e => setEditData({...editData, isVerified: e.target.checked})}
+                    checked={editData.isVerified || false}
+                    onChange={e => setEditData({ ...editData, isVerified: e.target.checked })}
                     style={{ width: '18px', height: '18px', accentColor: '#6366f1', cursor: 'pointer' }}
                   />
                   <label htmlFor="isVerified" style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)', cursor: 'pointer' }}>
@@ -3008,10 +3008,10 @@ const Sellers = () => {
                 </div>
 
                 <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
-                  <button 
-                    type="button" 
-                    className="btn-primary" 
-                    style={{ background: 'transparent', color: 'var(--text-dim)', border: '1px solid var(--glass-border)' }} 
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    style={{ background: 'transparent', color: 'var(--text-dim)', border: '1px solid var(--glass-border)' }}
                     onClick={closeMerchantEditor}
                   >
                     Cancel
