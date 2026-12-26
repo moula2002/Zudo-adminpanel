@@ -98,18 +98,21 @@ const Commissions = () => {
   };
 
   const exportToExcel = () => {
-    if (!selectedLocationId || selectedPincodes.length === 0) {
-      toast.error('Select a Location and at least one Pincode before exporting commissions.');
+    if (!selectedLocationId) {
+      toast.error('Select a Location before exporting commissions.');
       return;
     }
     const locCity = selectedLocationObj?.city || 'Selected Branch';
+    const pinFallbackLabel = selectedPincodes.length > 0
+      ? (allPincodesSelected ? 'All Selected' : selectedPincodes.join(', '))
+      : 'All Branch Pincodes';
     const exportData = [];
     categories.forEach(cat => {
       if (cat.commissions && cat.commissions.length > 0) {
         cat.commissions.forEach(comm => {
           exportData.push({
             'Location': locCity,
-            'Pincode': comm.pincode || selectedPincodes.join(', '),
+            'Pincode': comm.pincode || pinFallbackLabel,
             'Category Name': cat.name,
             'Subcategories Count': (cat.subCategories || []).length,
             'Commission Unit': (comm.unit || 'unit').toUpperCase(),
@@ -120,7 +123,7 @@ const Commissions = () => {
       } else {
         exportData.push({
           'Location': locCity,
-          'Pincode': allPincodesSelected ? 'All Selected' : selectedPincodes.join(', '),
+          'Pincode': pinFallbackLabel,
           'Category Name': cat.name,
           'Subcategories Count': (cat.subCategories || []).length,
           'Commission Unit': 'N/A',
@@ -131,9 +134,11 @@ const Commissions = () => {
     });
 
     const safeCity = locCity.replace(/[^a-z0-9]+/gi, '_');
-    const pinSlug = allPincodesSelected
-      ? 'All_Pincodes'
-      : (selectedPincodes.length === 1 ? selectedPincodes[0] : `${selectedPincodes.length}_Pincodes`);
+    const pinSlug = selectedPincodes.length === 0
+      ? 'All_Branch'
+      : (allPincodesSelected
+        ? 'All_Pincodes'
+        : (selectedPincodes.length === 1 ? selectedPincodes[0] : `${selectedPincodes.length}_Pincodes`));
     const ws = XLSX.utils.json_to_sheet(exportData);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Commissions Structure");
@@ -235,7 +240,7 @@ const Commissions = () => {
       const cacheOpts = skipCache ? { skipCache: true, headers: { 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' } } : {};
       const billPromise = api.get('/commissions/minimum-billing', cacheOpts);
 
-      if (!selectedLocationId || selectedPincodes.length === 0) {
+      if (!selectedLocationId) {
         const billRes = await billPromise;
         if (billRes?.data) {
           const billData = billRes.data;
@@ -263,7 +268,7 @@ const Commissions = () => {
       const commParams = { locationId: selectedLocationId };
       if (selectedPincodes.length === 1) {
         commParams.pincode = selectedPincodes[0];
-      } else if (!allPincodesSelected) {
+      } else if (selectedPincodes.length > 1 && !allPincodesSelected) {
         commParams.pincodes = selectedPincodes.join(',');
       }
 
@@ -282,7 +287,8 @@ const Commissions = () => {
       const rawComms = commRes.status === 'fulfilled' ? commRes.value.data : [];
       const comms = Array.isArray(rawComms) ? rawComms : (rawComms?.commissions || rawComms?.data || []);
 
-      // Strictly filter mapped commissions to ONLY the selected locationId & ticked selectedPincodes
+      // Filter mapped commissions to the selected locationId (and exact selectedPincodes if any are ticked)
+      const hasPinFilter = selectedPincodes.length > 0;
       const selectedPinSet = new Set(selectedPincodes.map(p => String(p).trim()));
       const mappedCats = cats.map(cat => ({
         ...cat,
@@ -291,7 +297,8 @@ const Commissions = () => {
           const cPin = String(c.pincode || '').trim();
           const cLoc = c.locationId?._id || c.locationId;
           const sameLoc = !cLoc || String(cLoc) === String(selectedLocationId);
-          return String(cCatId) === String(cat._id) && selectedPinSet.has(cPin) && sameLoc;
+          const pinMatch = !hasPinFilter || selectedPinSet.has(cPin);
+          return String(cCatId) === String(cat._id) && pinMatch && sameLoc;
         })
       }));
 
@@ -375,11 +382,14 @@ const Commissions = () => {
   }, [selectedLocationId, selectedPincodes]);
 
   const openManageModal = async (category) => {
-    if (!selectedLocationId || selectedPincodes.length === 0) {
-      toast.error('Please select a Location and at least one registered Pincode first.');
+    if (!selectedLocationId) {
+      toast.error('Please select a Location first.');
       return;
     }
-    const initialPins = [...selectedPincodes];
+    const existingRulePins = Array.from(
+      new Set((category.commissions || []).map(c => String(c.pincode || '').trim()).filter(p => p && allPincodeCodes.includes(p)))
+    );
+    const initialPins = selectedPincodes.length > 0 ? [...selectedPincodes] : existingRulePins;
     setSelectedCategory(category);
     setModalSelectedPincodes(initialPins);
     setModalPincodeSearch('');
@@ -415,7 +425,11 @@ const Commissions = () => {
         pincode: String(c.pincode || '').trim()
       }));
       setModalBranchAllRules(list);
-      const pinSet = new Set(initialPins);
+      const resolvedPins = selectedPincodes.length > 0
+        ? initialPins
+        : Array.from(new Set(list.map(r => r.pincode).filter(p => p && allPincodeCodes.includes(p))));
+      setModalSelectedPincodes(resolvedPins);
+      const pinSet = new Set(resolvedPins);
       setCommissionsList(list.filter(r => pinSet.has(r.pincode)));
     } catch (err) {
       console.error('Failed to load category rules:', err);
@@ -923,7 +937,7 @@ const Commissions = () => {
               Select a branch location and one of its registered active pincodes to manage isolated pincode commissions.
             </p>
           </div>
-          {selectedLocationObj && selectedPincodes.length > 0 && (
+          {selectedLocationObj && (
             <span style={{
               padding: '6px 14px',
               borderRadius: '12px',
@@ -933,7 +947,7 @@ const Commissions = () => {
               fontSize: '12px',
               fontWeight: 700
             }}>
-              Active Scope: {selectedLocationObj.city} • {formatPincodeSelectionSummary(selectedPincodes)}
+              Active Scope: {selectedLocationObj.city} • {selectedPincodes.length > 0 ? formatPincodeSelectionSummary(selectedPincodes) : 'All Branch Commissions'}
             </span>
           )}
         </div>
@@ -1130,31 +1144,31 @@ const Commissions = () => {
       </div>
 
       {/* Grid of Categories */}
-      {!selectedLocationId || selectedPincodes.length === 0 ? (
+      {!selectedLocationId ? (
         <div className="glass-card" style={{ padding: '48px 24px', borderRadius: '24px', textAlign: 'center', border: '1px dashed var(--glass-border)', position: 'relative', zIndex: 1 }}>
           <MapPin size={36} style={{ color: '#6366f1', margin: '0 auto 12px', opacity: 0.85 }} />
           <h3 style={{ fontSize: '18px', fontWeight: 700, margin: '0 0 6px' }}>
-            {!selectedLocationId
-              ? 'Select an Operational Location'
-              : pincodesLoading
-                ? 'Loading Registered Pincodes...'
-                : pincodes.length === 0
-                  ? `No Registered Active Pincodes in ${selectedLocationObj?.city || 'Selected Location'}`
-                  : `Select Pincode(s) for ${selectedLocationObj?.city || 'Selected Location'}`}
+            Select an Operational Location
           </h3>
           <p style={{ fontSize: '13px', color: 'var(--text-dim)', margin: 0 }}>
-            {!selectedLocationId
-              ? 'Choose a location above to view its registered pincodes.'
-              : pincodes.length === 0
-                ? 'Register active pincodes for this branch in Locations before configuring commissions.'
-                : 'Tick 1 pincode, multiple pincodes at once, or Select All above to display and manage isolated category commissions.'}
+            Choose a location above to view its categories and registered pincodes.
           </p>
         </div>
       ) : loading ? (
         <div style={{ textAlign: 'center', padding: '64px', position: 'relative', zIndex: 1 }}>
           <Loader2 className="animate-spin text-primary" size={40} style={{ margin: '0 auto' }} />
           <p style={{ marginTop: '12px', color: 'var(--text-dim)' }}>
-            Loading categories for {selectedLocationObj?.city} ({formatPincodeSelectionSummary(selectedPincodes)})...
+            Loading categories for {selectedLocationObj?.city} ({selectedPincodes.length > 0 ? formatPincodeSelectionSummary(selectedPincodes) : 'All Pincodes'})...
+          </p>
+        </div>
+      ) : categories.length === 0 ? (
+        <div className="glass-card" style={{ padding: '48px 24px', borderRadius: '24px', textAlign: 'center', border: '1px dashed var(--glass-border)', position: 'relative', zIndex: 1 }}>
+          <Layers size={36} style={{ color: '#6366f1', margin: '0 auto 12px', opacity: 0.85 }} />
+          <h3 style={{ fontSize: '18px', fontWeight: 700, margin: '0 0 6px' }}>
+            No Categories Found in {selectedLocationObj?.city || 'Selected Location'}
+          </h3>
+          <p style={{ fontSize: '13px', color: 'var(--text-dim)', margin: 0 }}>
+            Create categories for this location before configuring commissions.
           </p>
         </div>
       ) : (
