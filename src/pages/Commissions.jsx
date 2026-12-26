@@ -1,5 +1,5 @@
 import toast from 'react-hot-toast';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import api, { clearApiCache } from '../utils/api';
 import { getFullUrl } from '../utils/media_utils';
 import { 
@@ -14,7 +14,10 @@ import {
   BadgePercent,
   Coins,
   Download,
-  MapPin
+  MapPin,
+  ChevronDown,
+  Search,
+  Check
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
@@ -41,7 +44,10 @@ const Commissions = () => {
   const [selectedLocationId, setSelectedLocationId] = useState(isBranchScopedAdmin ? rawStoredLoc : '');
   const [pincodes, setPincodes] = useState([]);
   const [pincodesLoading, setPincodesLoading] = useState(false);
-  const [selectedPincode, setSelectedPincode] = useState('');
+  const [selectedPincodes, setSelectedPincodes] = useState([]);
+  const [pincodeDropdownOpen, setPincodeDropdownOpen] = useState(false);
+  const [pincodeSearch, setPincodeSearch] = useState('');
+  const pincodeDropdownRef = useRef(null);
 
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -54,10 +60,46 @@ const Commissions = () => {
   const [updatingMinBill, setUpdatingMinBill] = useState(false);
 
   const selectedLocationObj = locations.find(l => String(l._id) === String(selectedLocationId)) || null;
+  const allPincodeCodes = pincodes.map(p => String(p.code).trim()).filter(Boolean);
+  const allPincodesSelected = allPincodeCodes.length > 0 && selectedPincodes.length === allPincodeCodes.length;
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (pincodeDropdownRef.current && !pincodeDropdownRef.current.contains(e.target)) {
+        setPincodeDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const toggleFilterPincode = (code) => {
+    const clean = String(code).trim();
+    setSelectedPincodes(prev =>
+      prev.includes(clean) ? prev.filter(p => p !== clean) : [...prev, clean]
+    );
+  };
+
+  const toggleSelectAllFilterPincodes = () => {
+    if (allPincodesSelected) {
+      setSelectedPincodes([]);
+    } else {
+      setSelectedPincodes([...allPincodeCodes]);
+    }
+  };
+
+  const formatPincodeSelectionSummary = (codes) => {
+    if (!codes || codes.length === 0) return 'None selected';
+    if (allPincodeCodes.length > 0 && codes.length === allPincodeCodes.length) {
+      return `All Registered (${codes.length})`;
+    }
+    if (codes.length <= 3) return codes.join(', ');
+    return `${codes.length} Pincodes (${codes.slice(0, 2).join(', ')}...)`;
+  };
 
   const exportToExcel = () => {
-    if (!selectedLocationId || !selectedPincode) {
-      toast.error('Select a Location and Pincode before exporting commissions.');
+    if (!selectedLocationId || selectedPincodes.length === 0) {
+      toast.error('Select a Location and at least one Pincode before exporting commissions.');
       return;
     }
     const locCity = selectedLocationObj?.city || 'Selected Branch';
@@ -67,7 +109,7 @@ const Commissions = () => {
         cat.commissions.forEach(comm => {
           exportData.push({
             'Location': locCity,
-            'Pincode': comm.pincode || selectedPincode,
+            'Pincode': comm.pincode || selectedPincodes.join(', '),
             'Category Name': cat.name,
             'Subcategories Count': (cat.subCategories || []).length,
             'Commission Unit': (comm.unit || 'unit').toUpperCase(),
@@ -78,7 +120,7 @@ const Commissions = () => {
       } else {
         exportData.push({
           'Location': locCity,
-          'Pincode': selectedPincode,
+          'Pincode': allPincodesSelected ? 'All Selected' : selectedPincodes.join(', '),
           'Category Name': cat.name,
           'Subcategories Count': (cat.subCategories || []).length,
           'Commission Unit': 'N/A',
@@ -89,15 +131,22 @@ const Commissions = () => {
     });
 
     const safeCity = locCity.replace(/[^a-z0-9]+/gi, '_');
+    const pinSlug = allPincodesSelected
+      ? 'All_Pincodes'
+      : (selectedPincodes.length === 1 ? selectedPincodes[0] : `${selectedPincodes.length}_Pincodes`);
     const ws = XLSX.utils.json_to_sheet(exportData);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Commissions Structure");
-    XLSX.writeFile(wb, `Zudo_Commissions_${safeCity}_${selectedPincode}.xlsx`);
+    XLSX.writeFile(wb, `Zudo_Commissions_${safeCity}_${pinSlug}.xlsx`);
   };
   
   // Modal / Editing State
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [commissionsList, setCommissionsList] = useState([]);
+  const [modalSelectedPincodes, setModalSelectedPincodes] = useState([]);
+  const [modalBranchAllRules, setModalBranchAllRules] = useState([]);
+  const [modalPincodeSearch, setModalPincodeSearch] = useState('');
+  const [loadingModalRules, setLoadingModalRules] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   // Form State for new commission rule inside modal
@@ -139,10 +188,13 @@ const Commissions = () => {
 
   // Clear pincode selection & reload registered pincodes whenever location changes
   useEffect(() => {
-    setSelectedPincode('');
+    setSelectedPincodes([]);
+    setPincodeDropdownOpen(false);
+    setPincodeSearch('');
     setPincodes([]);
     setSelectedCategory(null);
     setCommissionsList([]);
+    setModalSelectedPincodes([]);
     setCategories([]);
 
     if (!selectedLocationId || selectedLocationId === 'global') {
@@ -183,7 +235,7 @@ const Commissions = () => {
       const cacheOpts = skipCache ? { skipCache: true, headers: { 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' } } : {};
       const billPromise = api.get('/commissions/minimum-billing', cacheOpts);
 
-      if (!selectedLocationId || !selectedPincode) {
+      if (!selectedLocationId || selectedPincodes.length === 0) {
         const billRes = await billPromise;
         if (billRes?.data) {
           const billData = billRes.data;
@@ -208,11 +260,18 @@ const Commissions = () => {
         }
       };
 
+      const commParams = { locationId: selectedLocationId };
+      if (selectedPincodes.length === 1) {
+        commParams.pincode = selectedPincodes[0];
+      } else if (!allPincodesSelected) {
+        commParams.pincodes = selectedPincodes.join(',');
+      }
+
       const [catRes, commRes, billRes] = await Promise.allSettled([
         api.get('/categories', locOpts),
         api.get('/commissions', {
           ...locOpts,
-          params: { locationId: selectedLocationId, pincode: selectedPincode }
+          params: commParams
         }),
         billPromise
       ]);
@@ -223,7 +282,8 @@ const Commissions = () => {
       const rawComms = commRes.status === 'fulfilled' ? commRes.value.data : [];
       const comms = Array.isArray(rawComms) ? rawComms : (rawComms?.commissions || rawComms?.data || []);
 
-      // Strictly filter mapped commissions to ONLY the selected locationId & exact selectedPincode
+      // Strictly filter mapped commissions to ONLY the selected locationId & ticked selectedPincodes
+      const selectedPinSet = new Set(selectedPincodes.map(p => String(p).trim()));
       const mappedCats = cats.map(cat => ({
         ...cat,
         commissions: comms.filter(c => {
@@ -231,7 +291,7 @@ const Commissions = () => {
           const cPin = String(c.pincode || '').trim();
           const cLoc = c.locationId?._id || c.locationId;
           const sameLoc = !cLoc || String(cLoc) === String(selectedLocationId);
-          return String(cCatId) === String(cat._id) && cPin === String(selectedPincode).trim() && sameLoc;
+          return String(cCatId) === String(cat._id) && selectedPinSet.has(cPin) && sameLoc;
         })
       }));
 
@@ -312,57 +372,103 @@ const Commissions = () => {
 
   useEffect(() => {
     fetchCategories();
-  }, [selectedLocationId, selectedPincode]);
+  }, [selectedLocationId, selectedPincodes]);
 
-  const loadRulesForModalPincode = async (catId, pinCode) => {
-    if (!selectedLocationId || !catId || !pinCode) return;
-    try {
-      const { data } = await api.get(`/commissions/category/${catId}`, {
-        skipCache: true,
-        headers: { 'x-location': selectedLocationId },
-        params: { locationId: selectedLocationId, pincode: pinCode }
-      });
-      const list = Array.isArray(data) ? data : (data?.commissions || []);
-      setCommissionsList(
-        list.map(c => ({
-          unit: c.unit,
-          commissionType: c.commissionType || 'percentage',
-          commissionValue: c.commissionValue ?? 0,
-          pincode: c.pincode || pinCode
-        }))
-      );
-    } catch (err) {
-      console.error('Failed to load rules for pincode:', err);
-      toast.error('Failed to load commission rules for selected pincode');
-    }
-  };
-
-  const openManageModal = (category) => {
-    if (!selectedLocationId || !selectedPincode) {
-      toast.error('Please select a Location and registered Pincode first.');
+  const openManageModal = async (category) => {
+    if (!selectedLocationId || selectedPincodes.length === 0) {
+      toast.error('Please select a Location and at least one registered Pincode first.');
       return;
     }
+    const initialPins = [...selectedPincodes];
     setSelectedCategory(category);
+    setModalSelectedPincodes(initialPins);
+    setModalPincodeSearch('');
     setCommissionsList(
       (category.commissions || []).map(c => ({
         unit: c.unit,
         commissionType: c.commissionType || 'percentage',
         commissionValue: c.commissionValue ?? 0,
-        pincode: c.pincode || selectedPincode
+        pincode: String(c.pincode || '').trim()
       }))
     );
     setNewRule({
       unit: 'kg',
       commissionType: 'flat',
       commissionValue: '',
-      pincode: selectedPincode
+      pincode: ''
     });
     setCustomUnit('');
     setShowCustomUnitInput(false);
+
+    // Fetch all category rules for this branch so toggling extra pincodes in modal shows their existing rules
+    setLoadingModalRules(true);
+    try {
+      const { data } = await api.get(`/commissions/category/${category._id}`, {
+        skipCache: true,
+        headers: { 'x-location': selectedLocationId },
+        params: { locationId: selectedLocationId }
+      });
+      const list = (Array.isArray(data) ? data : (data?.commissions || [])).map(c => ({
+        unit: c.unit,
+        commissionType: c.commissionType || 'percentage',
+        commissionValue: c.commissionValue ?? 0,
+        pincode: String(c.pincode || '').trim()
+      }));
+      setModalBranchAllRules(list);
+      const pinSet = new Set(initialPins);
+      setCommissionsList(list.filter(r => pinSet.has(r.pincode)));
+    } catch (err) {
+      console.error('Failed to load category rules:', err);
+    } finally {
+      setLoadingModalRules(false);
+    }
   };
 
-  const handleAddRule = () => {
-    const unitName = newRule.unit === 'custom' ? customUnit.trim() : newRule.unit;
+  const toggleModalPincode = (code) => {
+    const clean = String(code).trim();
+    const isCurrentlySelected = modalSelectedPincodes.includes(clean);
+    if (isCurrentlySelected) {
+      setModalSelectedPincodes(prev => prev.filter(p => p !== clean));
+    } else {
+      setModalSelectedPincodes(prev => [...prev, clean]);
+      // Merge existing DB rules for this newly ticked pincode if not already in working list
+      const existingForPin = modalBranchAllRules.filter(r => r.pincode === clean);
+      if (existingForPin.length > 0) {
+        setCommissionsList(prev => {
+          const next = [...prev];
+          existingForPin.forEach(rule => {
+            const exists = next.some(
+              r => String(r.unit).trim().toLowerCase() === String(rule.unit).trim().toLowerCase() && r.pincode === clean
+            );
+            if (!exists) next.push(rule);
+          });
+          return next;
+        });
+      }
+    }
+  };
+
+  const toggleSelectAllModalPincodes = () => {
+    if (modalSelectedPincodes.length === allPincodeCodes.length && allPincodeCodes.length > 0) {
+      setModalSelectedPincodes([]);
+    } else {
+      const nextPins = [...allPincodeCodes];
+      setModalSelectedPincodes(nextPins);
+      setCommissionsList(prev => {
+        const next = [...prev];
+        modalBranchAllRules.forEach(rule => {
+          const exists = next.some(
+            r => String(r.unit).trim().toLowerCase() === String(rule.unit).trim().toLowerCase() && r.pincode === rule.pincode
+          );
+          if (!exists && nextPins.includes(rule.pincode)) next.push(rule);
+        });
+        return next;
+      });
+    }
+  };
+
+  const handleAddRule = (overwriteExisting = false) => {
+    const unitName = (newRule.unit === 'custom' ? customUnit : newRule.unit).trim();
     if (!unitName) {
       toast.error('Please enter a valid unit name');
       return;
@@ -373,63 +479,82 @@ const Commissions = () => {
       return;
     }
 
-    const pincodeValue = String(newRule.pincode || selectedPincode || '').trim();
-    const isRegisteredPin = pincodes.some(p => String(p.code).trim() === pincodeValue);
-    if (!pincodeValue || !isRegisteredPin) {
-      toast.error('Please select a valid registered pincode for this location.');
+    const registeredSet = new Set(allPincodeCodes);
+    const targetPins = modalSelectedPincodes.filter(p => registeredSet.has(p));
+    if (targetPins.length === 0) {
+      toast.error('Please tick at least one registered pincode.');
       return;
     }
 
-    // Check if unit rule already exists (case-insensitive)
-    if (commissionsList.some(r => 
-      String(r.unit || '').trim().toLowerCase() === unitName.toLowerCase() && 
-      String(r.pincode || '').trim().toLowerCase() === pincodeValue.toLowerCase()
-    )) {
-      toast.error(`A commission rule for unit "${unitName}" and pincode "${pincodeValue}" already exists.`);
-      return;
-    }
+    const nextList = [...commissionsList];
+    let addedCount = 0;
+    let updatedCount = 0;
 
-    const updatedList = [
-      ...commissionsList,
-      {
-        unit: unitName,
-        commissionType: newRule.commissionType,
-        commissionValue: val,
-        pincode: pincodeValue
+    targetPins.forEach(pin => {
+      const idx = nextList.findIndex(r =>
+        String(r.unit || '').trim().toLowerCase() === unitName.toLowerCase() &&
+        String(r.pincode || '').trim().toLowerCase() === pin.toLowerCase()
+      );
+      if (idx === -1) {
+        nextList.push({
+          unit: unitName,
+          commissionType: newRule.commissionType,
+          commissionValue: val,
+          pincode: pin
+        });
+        addedCount++;
+      } else if (overwriteExisting) {
+        nextList[idx] = {
+          ...nextList[idx],
+          commissionType: newRule.commissionType,
+          commissionValue: val
+        };
+        updatedCount++;
       }
-    ];
-    setCommissionsList(updatedList);
-    
-    // Keep pincode locked to the active modal pincode while resetting rate
+    });
+
+    if (addedCount === 0 && updatedCount === 0) {
+      toast.error(`Rule for unit "${unitName}" already exists on the selected pincode(s).`);
+      return;
+    }
+
+    setCommissionsList(nextList);
+    toast.success(
+      `${addedCount > 0 ? `Added to ${addedCount}` : ''}${addedCount > 0 && updatedCount > 0 ? ' & ' : ''}${updatedCount > 0 ? `Updated ${updatedCount}` : ''} pincode(s). Click "Save Commission Settings" to apply.`
+    );
+
     setNewRule(prev => ({
+      ...prev,
       unit: 'kg',
       commissionType: 'flat',
-      commissionValue: '',
-      pincode: prev.pincode || selectedPincode
+      commissionValue: ''
     }));
     setCustomUnit('');
     setShowCustomUnitInput(false);
   };
 
-  const handleRemoveRule = (index) => {
-    const target = commissionsList[index];
-    if (window.confirm(`Are you sure you want to delete the commission rule for "${target?.unit || 'unit'}" (${target?.pincode})?`)) {
-      setCommissionsList(commissionsList.filter((_, i) => i !== index));
-      toast.success(`Removed "${target?.unit}" rule. Click "Save Commission Settings" to apply.`);
+  const handleRemoveRule = (targetRule) => {
+    if (!targetRule) return;
+    if (window.confirm(`Are you sure you want to delete the commission rule for "${targetRule.unit}" (${targetRule.pincode})?`)) {
+      setCommissionsList(prev => prev.filter(r =>
+        !(String(r.unit || '').trim().toLowerCase() === String(targetRule.unit || '').trim().toLowerCase() &&
+          String(r.pincode || '').trim().toLowerCase() === String(targetRule.pincode || '').trim().toLowerCase())
+      ));
+      toast.success(`Removed "${targetRule.unit}" (${targetRule.pincode}). Click "Save Commission Settings" to apply.`);
     }
   };
 
   const handleUpdateRule = () => {
     const unitName = (newRule.unit === 'custom' ? customUnit : newRule.unit).trim();
-    const pincodeValue = String(newRule.pincode || selectedPincode || '').trim();
     const val = parseFloat(newRule.commissionValue);
     if (isNaN(val) || val < 0) {
       toast.error('Please enter a valid commission value to update');
       return;
     }
+    const targetPinSet = new Set(modalSelectedPincodes);
     setCommissionsList(prev => prev.map(r => {
       if (String(r.unit || '').trim().toLowerCase() === unitName.toLowerCase() &&
-          String(r.pincode || '').trim().toLowerCase() === pincodeValue.toLowerCase()) {
+          targetPinSet.has(String(r.pincode || '').trim())) {
         return {
           ...r,
           commissionType: newRule.commissionType,
@@ -438,31 +563,50 @@ const Commissions = () => {
       }
       return r;
     }));
-    toast.success(`Updated rate for "${unitName}" (${pincodeValue}). Click "Save Commission Settings" to apply.`);
+    toast.success(`Updated rate for "${unitName}" on selected pincode(s). Click "Save Commission Settings" to apply.`);
+  };
+
+  const handleDeleteMatchingUnitAcrossModalPins = () => {
+    const unitName = (newRule.unit === 'custom' ? customUnit : newRule.unit).trim();
+    const targetPinSet = new Set(modalSelectedPincodes);
+    const matches = commissionsList.filter(r =>
+      String(r.unit || '').trim().toLowerCase() === unitName.toLowerCase() &&
+      targetPinSet.has(String(r.pincode || '').trim())
+    );
+    if (matches.length === 0) return;
+    if (window.confirm(`Remove "${unitName}" commission rule from ${matches.length} selected pincode(s)?`)) {
+      setCommissionsList(prev => prev.filter(r =>
+        !(String(r.unit || '').trim().toLowerCase() === unitName.toLowerCase() &&
+          targetPinSet.has(String(r.pincode || '').trim()))
+      ));
+      toast.success(`Removed "${unitName}" from ${matches.length} pincode(s). Click "Save Commission Settings" to apply.`);
+    }
   };
 
   const handleDeleteAllRules = async () => {
     if (!selectedCategory) return;
-    const activePin = String(newRule.pincode || selectedPincode || '').trim();
-    if (!selectedLocationId || !activePin) {
-      toast.error('Location and Pincode are required.');
+    if (!selectedLocationId || modalSelectedPincodes.length === 0) {
+      toast.error('Select Location and at least one Pincode.');
       return;
     }
-    if (!window.confirm(`Are you sure you want to delete ALL commission rules for "${selectedCategory.name}" at pincode ${activePin}? This cannot be undone.`)) {
+    const scopeLabel = modalSelectedPincodes.length === 1
+      ? `pincode ${modalSelectedPincodes[0]}`
+      : `${modalSelectedPincodes.length} selected pincodes`;
+    if (!window.confirm(`Are you sure you want to delete ALL commission rules for "${selectedCategory.name}" across ${scopeLabel}? This cannot be undone.`)) {
       return;
     }
     setSubmitting(true);
     try {
       await api.put(
         `/commissions/category/${selectedCategory._id}`,
-        { locationId: selectedLocationId, pincode: activePin, commissions: [] },
+        { locationId: selectedLocationId, pincodes: modalSelectedPincodes, commissions: [] },
         { headers: { 'x-location': selectedLocationId } }
       );
       clearApiCache('/commissions');
       clearApiCache('/products');
       setCommissionsList([]);
       setSelectedCategory(null);
-      toast.success(`All commission rules deleted for "${selectedCategory.name}" (${activePin}).`);
+      toast.success(`All commission rules deleted for "${selectedCategory.name}" (${scopeLabel}).`);
       await fetchCategories(true);
     } catch (err) {
       console.error('Delete all commissions error:', err);
@@ -474,19 +618,25 @@ const Commissions = () => {
 
   const handleDeleteRuleFromCard = async (category, ruleToDelete) => {
     if (!category || !ruleToDelete) return;
-    const targetPin = String(ruleToDelete.pincode || selectedPincode || '').trim();
+    const targetPin = String(ruleToDelete.pincode || '').trim();
+    if (!targetPin) {
+      toast.error('Cannot delete rule without a valid pincode.');
+      return;
+    }
     if (!window.confirm(`Delete "${ruleToDelete.unit}" (${targetPin}) commission rule from "${category.name}"?`)) {
       return;
     }
-    const updated = (category.commissions || []).filter(c => 
-      !(String(c.unit).toLowerCase() === String(ruleToDelete.unit).toLowerCase() && 
-        String(c.pincode || '').trim().toLowerCase() === targetPin.toLowerCase())
-    );
+    // Keep all OTHER rules belonging strictly to targetPin
+    const updatedForTargetPin = (category.commissions || []).filter(c => {
+      const cPin = String(c.pincode || '').trim();
+      if (cPin !== targetPin) return false;
+      return String(c.unit).toLowerCase() !== String(ruleToDelete.unit).toLowerCase();
+    });
     try {
-      toast.loading(`Deleting ${ruleToDelete.unit} commission...`, { id: 'del-comm' });
+      toast.loading(`Deleting ${ruleToDelete.unit} (${targetPin}) commission...`, { id: 'del-comm' });
       await api.put(
         `/commissions/category/${category._id}`,
-        { locationId: selectedLocationId, pincode: targetPin, commissions: updated },
+        { locationId: selectedLocationId, pincode: targetPin, commissions: updatedForTargetPin },
         { headers: { 'x-location': selectedLocationId } }
       );
       clearApiCache('/commissions');
@@ -500,29 +650,34 @@ const Commissions = () => {
   };
 
   const handleSaveCommissions = async () => {
-    const activePin = String(newRule.pincode || selectedPincode || '').trim();
-    if (!selectedLocationId || !activePin) {
-      toast.error('Please select a registered Location and Pincode.');
+    if (!selectedLocationId || modalSelectedPincodes.length === 0) {
+      toast.error('Please select a registered Location and at least one Pincode.');
       return;
     }
+    const targetPinSet = new Set(modalSelectedPincodes);
+    const rulesToSave = commissionsList.filter(r => targetPinSet.has(String(r.pincode || '').trim()));
+
     setSubmitting(true);
     try {
       await api.put(
         `/commissions/category/${selectedCategory._id}`,
         {
           locationId: selectedLocationId,
-          pincode: activePin,
-          commissions: commissionsList
+          pincodes: modalSelectedPincodes,
+          commissions: rulesToSave
         },
         { headers: { 'x-location': selectedLocationId } }
       );
       clearApiCache('/commissions');
       clearApiCache('/products');
+      // Ensure top filter reflects saved pincodes so updated cards remain visible
+      const mergedSelected = Array.from(new Set([...selectedPincodes, ...modalSelectedPincodes]));
+      setSelectedPincodes(mergedSelected);
       setSelectedCategory(null);
-      if (activePin !== selectedPincode) {
-        setSelectedPincode(activePin);
-      }
-      toast.success(`Commission settings saved for ${selectedLocationObj?.city || 'location'} (${activePin})!`);
+      const label = modalSelectedPincodes.length === 1
+        ? modalSelectedPincodes[0]
+        : `${modalSelectedPincodes.length} pincodes`;
+      toast.success(`Commission settings saved for ${selectedLocationObj?.city || 'location'} (${label})!`);
       await fetchCategories(true);
     } catch (err) {
       console.error('Save commissions error:', err);
@@ -756,7 +911,7 @@ const Commissions = () => {
               Select a branch location and one of its registered active pincodes to manage isolated pincode commissions.
             </p>
           </div>
-          {selectedLocationObj && selectedPincode && (
+          {selectedLocationObj && selectedPincodes.length > 0 && (
             <span style={{
               padding: '6px 14px',
               borderRadius: '12px',
@@ -766,7 +921,7 @@ const Commissions = () => {
               fontSize: '12px',
               fontWeight: 700
             }}>
-              Active Scope: {selectedLocationObj.city} • {selectedPincode}
+              Active Scope: {selectedLocationObj.city} • {formatPincodeSelectionSummary(selectedPincodes)}
             </span>
           )}
         </div>
@@ -794,38 +949,157 @@ const Commissions = () => {
             </select>
           </div>
 
-          <div>
+          <div ref={pincodeDropdownRef} style={{ position: 'relative' }}>
             <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: '6px' }}>
-              2. Registered Pincode *
+              2. Registered Pincode(s) * (1, Multiple, or All)
             </label>
-            <select
+            <button
+              type="button"
               className="input-field"
-              value={selectedPincode}
               disabled={!selectedLocationId || pincodesLoading || pincodes.length === 0}
-              onChange={(e) => setSelectedPincode(e.target.value)}
-              style={{ width: '100%', cursor: !selectedLocationId || pincodesLoading ? 'not-allowed' : 'pointer' }}
+              onClick={() => setPincodeDropdownOpen(prev => !prev)}
+              style={{
+                width: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                textAlign: 'left',
+                cursor: !selectedLocationId || pincodesLoading || pincodes.length === 0 ? 'not-allowed' : 'pointer'
+              }}
             >
-              <option value="">
+              <span style={{
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                color: selectedPincodes.length === 0 ? 'var(--text-dim)' : 'var(--text-main)',
+                fontWeight: selectedPincodes.length > 0 ? 600 : 400
+              }}>
                 {!selectedLocationId
                   ? 'Select a location first'
                   : pincodesLoading
                     ? 'Loading pincodes...'
                     : pincodes.length === 0
                       ? 'No active pincodes registered for this location'
-                      : '-- Select Registered Pincode --'}
-              </option>
-              {pincodes.map(pc => (
-                <option key={pc.code} value={pc.code}>
-                  {pc.code}
-                </option>
-              ))}
-            </select>
+                      : selectedPincodes.length === 0
+                        ? '-- Select 1, Multiple, or All Pincodes --'
+                        : formatPincodeSelectionSummary(selectedPincodes)}
+              </span>
+              <ChevronDown size={16} style={{ flexShrink: 0, opacity: 0.7, transform: pincodeDropdownOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
+            </button>
+
+            {pincodeDropdownOpen && selectedLocationId && pincodes.length > 0 && (
+              <div style={{
+                position: 'absolute',
+                top: 'calc(100% + 6px)',
+                left: 0,
+                right: 0,
+                zIndex: 50,
+                background: 'var(--card-bg, #ffffff)',
+                border: '1px solid var(--glass-border)',
+                borderRadius: '16px',
+                boxShadow: '0 20px 40px rgba(0, 0, 0, 0.22)',
+                padding: '12px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '10px'
+              }}>
+                {/* Search input */}
+                <div style={{ position: 'relative' }}>
+                  <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-dim)' }} />
+                  <input
+                    type="text"
+                    className="input-field"
+                    placeholder="Search pincode..."
+                    value={pincodeSearch}
+                    onChange={(e) => setPincodeSearch(e.target.value)}
+                    style={{ width: '100%', padding: '8px 10px 8px 30px', fontSize: '12px' }}
+                  />
+                </div>
+
+                {/* Select All / Clear Header */}
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  paddingBottom: '8px',
+                  borderBottom: '1px solid var(--glass-border)'
+                }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '12px', fontWeight: 700, color: 'var(--primary)' }}>
+                    <input
+                      type="checkbox"
+                      checked={allPincodesSelected}
+                      onChange={toggleSelectAllFilterPincodes}
+                      style={{ width: '15px', height: '15px', accentColor: 'var(--primary)', cursor: 'pointer' }}
+                    />
+                    <span>Select All ({allPincodeCodes.length})</span>
+                  </label>
+                  {selectedPincodes.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPincodes([])}
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        color: '#ef4444',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Clear ({selectedPincodes.length})
+                    </button>
+                  )}
+                </div>
+
+                {/* Checkbox List */}
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))',
+                  gap: '6px',
+                  maxHeight: '220px',
+                  overflowY: 'auto',
+                  paddingRight: '4px'
+                }}>
+                  {allPincodeCodes
+                    .filter(code => !pincodeSearch.trim() || code.includes(pincodeSearch.trim()))
+                    .map(code => {
+                      const checked = selectedPincodes.includes(code);
+                      return (
+                        <label
+                          key={code}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '6px 8px',
+                            borderRadius: '8px',
+                            fontSize: '12px',
+                            fontWeight: checked ? 700 : 500,
+                            cursor: 'pointer',
+                            background: checked ? 'rgba(99, 102, 241, 0.12)' : 'var(--input-bg)',
+                            border: checked ? '1px solid rgba(99, 102, 241, 0.35)' : '1px solid var(--glass-border)',
+                            color: checked ? 'var(--primary)' : 'var(--text-main)'
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleFilterPincode(code)}
+                            style={{ width: '14px', height: '14px', accentColor: 'var(--primary)', cursor: 'pointer' }}
+                          />
+                          <span>{code}</span>
+                        </label>
+                      );
+                    })}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
 
       {/* Grid of Categories */}
-      {!selectedLocationId || !selectedPincode ? (
+      {!selectedLocationId || selectedPincodes.length === 0 ? (
         <div className="glass-card" style={{ padding: '48px 24px', borderRadius: '24px', textAlign: 'center', border: '1px dashed var(--glass-border)' }}>
           <MapPin size={36} style={{ color: '#6366f1', margin: '0 auto 12px', opacity: 0.85 }} />
           <h3 style={{ fontSize: '18px', fontWeight: 700, margin: '0 0 6px' }}>
@@ -835,20 +1109,22 @@ const Commissions = () => {
                 ? 'Loading Registered Pincodes...'
                 : pincodes.length === 0
                   ? `No Registered Active Pincodes in ${selectedLocationObj?.city || 'Selected Location'}`
-                  : `Select a Pincode for ${selectedLocationObj?.city || 'Selected Location'}`}
+                  : `Select Pincode(s) for ${selectedLocationObj?.city || 'Selected Location'}`}
           </h3>
           <p style={{ fontSize: '13px', color: 'var(--text-dim)', margin: 0 }}>
             {!selectedLocationId
               ? 'Choose a location above to view its registered pincodes.'
               : pincodes.length === 0
                 ? 'Register active pincodes for this branch in Locations before configuring commissions.'
-                : 'Choose a pincode from the dropdown above to display and manage its isolated category commissions.'}
+                : 'Tick 1 pincode, multiple pincodes at once, or Select All above to display and manage isolated category commissions.'}
           </p>
         </div>
       ) : loading ? (
         <div style={{ textAlign: 'center', padding: '64px' }}>
           <Loader2 className="animate-spin text-primary" size={40} style={{ margin: '0 auto' }} />
-          <p style={{ marginTop: '12px', color: 'var(--text-dim)' }}>Loading categories for {selectedLocationObj?.city} ({selectedPincode})...</p>
+          <p style={{ marginTop: '12px', color: 'var(--text-dim)' }}>
+            Loading categories for {selectedLocationObj?.city} ({formatPincodeSelectionSummary(selectedPincodes)})...
+          </p>
         </div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '24px' }}>
@@ -880,7 +1156,7 @@ const Commissions = () => {
                   </p>
                   
                   {cat.commissions && cat.commissions.length > 0 ? (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', maxHeight: '160px', overflowY: 'auto', paddingRight: '2px' }}>
                       {cat.commissions.map((comm, idx) => (
                         <div 
                           key={idx} 
@@ -981,9 +1257,19 @@ const Commissions = () => {
       )}
 
       {/* Manage Commissions Modal */}
-      {selectedCategory && (
+      {selectedCategory && (() => {
+        const modalPinSet = new Set(modalSelectedPincodes);
+        const visibleModalRules = commissionsList.filter(r => modalPinSet.has(String(r.pincode || '').trim()));
+        const selectedUnitName = (newRule.unit === 'custom' ? customUnit : newRule.unit).trim();
+        const existingMatchesForUnit = selectedUnitName
+          ? visibleModalRules.filter(r => String(r.unit || '').trim().toLowerCase() === selectedUnitName.toLowerCase())
+          : [];
+        const existingMatchPins = new Set(existingMatchesForUnit.map(r => String(r.pincode || '').trim()));
+        const missingMatchPins = modalSelectedPincodes.filter(p => !existingMatchPins.has(p));
+
+        return (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(12px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '24px' }}>
-          <div className="glass-card" style={{ width: '100%', maxWidth: '460px', borderRadius: '20px', overflow: 'hidden', border: '1px solid var(--glass-border)', boxShadow: '0 25px 50px -12px rgba(0,0,0,0.5)', display: 'flex', flexDirection: 'column', maxHeight: 'calc(100vh - 48px)' }}>
+          <div className="glass-card" style={{ width: '100%', maxWidth: '540px', borderRadius: '20px', overflow: 'hidden', border: '1px solid var(--glass-border)', boxShadow: '0 25px 50px -12px rgba(0,0,0,0.5)', display: 'flex', flexDirection: 'column', maxHeight: 'calc(100vh - 48px)' }}>
             
             {/* Modal Header */}
             <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--card-bg)', flexShrink: 0 }}>
@@ -992,7 +1278,7 @@ const Commissions = () => {
                   <BadgePercent size={18} className="text-primary" /> {selectedCategory.name}
                 </h3>
                 <span style={{ fontSize: '11px', color: 'var(--text-dim)' }}>
-                  {selectedLocationObj?.city || 'Branch'} • Pincode {newRule.pincode || selectedPincode}
+                  {selectedLocationObj?.city || 'Branch'} • {formatPincodeSelectionSummary(modalSelectedPincodes)}
                 </span>
               </div>
               <button onClick={() => setSelectedCategory(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text-dim)', cursor: 'pointer', display: 'flex', padding: 0 }}>
@@ -1001,11 +1287,88 @@ const Commissions = () => {
             </div>
 
             <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px', overflowY: 'auto' }}>
+
+              {/* Target Pincodes Multi-Select Tick-Box Box inside Modal */}
+              <div style={{ background: 'var(--input-bg)', border: '1px solid var(--glass-border)', borderRadius: '14px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                  <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-main)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                    Target Registered Pincodes ({modalSelectedPincodes.length} / {allPincodeCodes.length}) *
+                  </label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '5px', cursor: 'pointer', fontSize: '11px', fontWeight: 700, color: 'var(--primary)' }}>
+                      <input
+                        type="checkbox"
+                        checked={allPincodeCodes.length > 0 && modalSelectedPincodes.length === allPincodeCodes.length}
+                        onChange={toggleSelectAllModalPincodes}
+                        style={{ width: '14px', height: '14px', accentColor: 'var(--primary)', cursor: 'pointer' }}
+                      />
+                      <span>Select All</span>
+                    </label>
+                    {modalSelectedPincodes.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setModalSelectedPincodes([])}
+                        style={{ background: 'transparent', border: 'none', color: '#ef4444', fontSize: '11px', fontWeight: 700, cursor: 'pointer', padding: 0 }}
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {allPincodeCodes.length > 8 && (
+                  <div style={{ position: 'relative' }}>
+                    <Search size={13} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-dim)' }} />
+                    <input
+                      type="text"
+                      className="input-field"
+                      placeholder="Filter pincodes..."
+                      value={modalPincodeSearch}
+                      onChange={(e) => setModalPincodeSearch(e.target.value)}
+                      style={{ width: '100%', padding: '6px 10px 6px 28px', fontSize: '12px' }}
+                    />
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', maxHeight: '110px', overflowY: 'auto', paddingRight: '2px' }}>
+                  {allPincodeCodes
+                    .filter(code => !modalPincodeSearch.trim() || code.includes(modalPincodeSearch.trim()))
+                    .map(code => {
+                      const checked = modalPinSet.has(code);
+                      return (
+                        <label
+                          key={code}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            padding: '4px 8px',
+                            borderRadius: '8px',
+                            fontSize: '11px',
+                            fontWeight: checked ? 700 : 500,
+                            cursor: 'pointer',
+                            background: checked ? 'rgba(99, 102, 241, 0.14)' : 'var(--card-bg)',
+                            border: checked ? '1px solid rgba(99, 102, 241, 0.4)' : '1px solid var(--glass-border)',
+                            color: checked ? 'var(--primary)' : 'var(--text-main)'
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleModalPincode(code)}
+                            style={{ width: '13px', height: '13px', accentColor: 'var(--primary)', cursor: 'pointer' }}
+                          />
+                          <span>{code}</span>
+                        </label>
+                      );
+                    })}
+                </div>
+              </div>
               
               {/* Form to Add New Commission Rule */}
               <div style={{ background: 'rgba(99, 102, 241, 0.04)', border: '1px solid rgba(99, 102, 241, 0.15)', borderRadius: '16px', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <p style={{ fontSize: '11px', fontWeight: 700, color: 'var(--primary)', margin: 0, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                  Add Commission Rule
+                  Add / Apply Commission Rule
                 </p>
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px' }}>
@@ -1041,29 +1404,6 @@ const Commissions = () => {
                       />
                     </div>
                   )}
-
-                  {/* Registered Pincode Select (no arbitrary manual entry) */}
-                  <div>
-                    <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: 'var(--text-dim)', marginBottom: '4px' }}>Registered Pincode *</label>
-                    <select
-                      className="input-field"
-                      value={newRule.pincode}
-                      onChange={(e) => {
-                        const nextPin = e.target.value;
-                        setNewRule(prev => ({ ...prev, pincode: nextPin }));
-                        if (selectedCategory && nextPin) {
-                          loadRulesForModalPincode(selectedCategory._id, nextPin);
-                        }
-                      }}
-                      style={{ cursor: 'pointer', width: '100%' }}
-                    >
-                      {pincodes.map(pc => (
-                        <option key={pc.code} value={pc.code}>
-                          {pc.code}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
 
                   {/* Comm Type */}
                   <div>
@@ -1105,112 +1445,119 @@ const Commissions = () => {
                   </div>
                 )}
 
-                {(() => {
-                  const selectedUnitName = (newRule.unit === 'custom' ? customUnit : newRule.unit).trim();
-                  const selectedPincode = newRule.pincode.trim() || 'All';
-                  const existingRuleForSelectedUnit = selectedUnitName 
-                    ? commissionsList.find(r => 
-                        String(r.unit || '').trim().toLowerCase() === selectedUnitName.toLowerCase() && 
-                        String(r.pincode || 'All').trim().toLowerCase() === selectedPincode.toLowerCase()
-                      ) 
-                    : null;
+                {existingMatchesForUnit.length > 0 ? (
+                  <div style={{
+                    background: 'rgba(239, 68, 68, 0.08)',
+                    border: '1px solid rgba(239, 68, 68, 0.25)',
+                    borderRadius: '12px',
+                    padding: '12px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px',
+                    marginTop: '4px'
+                  }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '4px' }}>
+                      <span style={{ fontSize: '12px', fontWeight: 700, color: '#ef4444' }}>
+                        Rule Exists for {selectedUnitName.toUpperCase()} on {existingMatchesForUnit.length} selected pincode(s)
+                      </span>
+                      {existingMatchesForUnit.length === 1 && (
+                        <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-main)' }}>
+                          Current: {existingMatchesForUnit[0].commissionType === 'percentage' 
+                            ? `${existingMatchesForUnit[0].commissionValue}%` 
+                            : `₹${existingMatchesForUnit[0].commissionValue} / ${existingMatchesForUnit[0].unit.toUpperCase()}`}
+                        </span>
+                      )}
+                    </div>
 
-                  if (existingRuleForSelectedUnit) {
-                    return (
-                      <div style={{
-                        background: 'rgba(239, 68, 68, 0.08)',
-                        border: '1px solid rgba(239, 68, 68, 0.25)',
-                        borderRadius: '12px',
-                        padding: '12px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '8px',
-                        marginTop: '4px'
-                      }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <span style={{ fontSize: '12px', fontWeight: 700, color: '#ef4444' }}>
-                            Rule Already Exists for {existingRuleForSelectedUnit.unit.toUpperCase()} ({existingRuleForSelectedUnit.pincode})
-                          </span>
-                          <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-main)' }}>
-                            Current: {existingRuleForSelectedUnit.commissionType === 'percentage' 
-                              ? `${existingRuleForSelectedUnit.commissionValue}%` 
-                              : `₹${existingRuleForSelectedUnit.commissionValue} / ${existingRuleForSelectedUnit.unit.toUpperCase()}`}
-                          </span>
-                        </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '2px' }}>
+                      {missingMatchPins.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => handleAddRule(true)}
+                          style={{
+                            flex: 1,
+                            background: 'var(--primary)',
+                            color: '#fff',
+                            border: 'none',
+                            borderRadius: '8px',
+                            padding: '8px 10px',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          Apply to All {modalSelectedPincodes.length} Selected
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleUpdateRule}
+                          style={{
+                            flex: 1,
+                            background: 'var(--primary)',
+                            color: '#fff',
+                            border: 'none',
+                            borderRadius: '8px',
+                            padding: '8px 10px',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          Update Rate ({existingMatchesForUnit.length})
+                        </button>
+                      )}
 
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px', marginTop: '2px' }}>
-                          <button
-                            type="button"
-                            onClick={handleUpdateRule}
-                            style={{
-                              background: 'var(--primary)',
-                              color: '#fff',
-                              border: 'none',
-                              borderRadius: '8px',
-                              padding: '8px',
-                              fontSize: '12px',
-                              fontWeight: 700,
-                              cursor: 'pointer'
-                            }}
-                          >
-                            Update Rate
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const idx = commissionsList.findIndex(r => r === existingRuleForSelectedUnit);
-                              if (idx !== -1) handleRemoveRule(idx);
-                            }}
-                            style={{
-                              background: 'rgba(239, 68, 68, 0.15)',
-                              color: '#ef4444',
-                              border: '1px solid rgba(239, 68, 68, 0.3)',
-                              borderRadius: '8px',
-                              padding: '8px',
-                              fontSize: '12px',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              gap: '6px'
-                            }}
-                          >
-                            <Trash2 size={14} />
-                            <span>Delete Rule</span>
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  return (
-                    <div style={{ marginTop: '4px' }}>
-                      <button 
-                        type="button" 
-                        className="btn-primary" 
-                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '8px 12px', borderRadius: '10px', width: '100%', fontSize: '13px' }}
-                        onClick={handleAddRule}
+                      <button
+                        type="button"
+                        onClick={handleDeleteMatchingUnitAcrossModalPins}
+                        style={{
+                          flex: 1,
+                          background: 'rgba(239, 68, 68, 0.15)',
+                          color: '#ef4444',
+                          border: '1px solid rgba(239, 68, 68, 0.3)',
+                          borderRadius: '8px',
+                          padding: '8px 10px',
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '6px'
+                        }}
                       >
-                        <Plus size={14} /> <span>Add Rule</span>
+                        <Trash2 size={14} />
+                        <span>Delete Rule ({existingMatchesForUnit.length})</span>
                       </button>
                     </div>
-                  );
-                })()}
+                  </div>
+                ) : (
+                  <div style={{ marginTop: '4px' }}>
+                    <button 
+                      type="button" 
+                      className="btn-primary" 
+                      disabled={modalSelectedPincodes.length === 0}
+                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '8px 12px', borderRadius: '10px', width: '100%', fontSize: '13px', opacity: modalSelectedPincodes.length === 0 ? 0.5 : 1 }}
+                      onClick={() => handleAddRule(false)}
+                    >
+                      <Plus size={14} /> <span>Add Rule{modalSelectedPincodes.length > 1 ? ` (${modalSelectedPincodes.length} Pincodes)` : ''}</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Existing Rules Table/List */}
               <div>
                 <p style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-main)', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                  Configured Commission Rules ({commissionsList.length})
+                  Configured Commission Rules ({visibleModalRules.length}) {loadingModalRules ? '— Syncing...' : ''}
                 </p>
 
-                {commissionsList.length > 0 ? (
+                {visibleModalRules.length > 0 ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '180px', overflowY: 'auto', paddingRight: '4px' }}>
-                    {commissionsList.map((comm, idx) => (
+                    {visibleModalRules.map((comm, idx) => (
                       <div 
-                        key={idx} 
+                        key={`${comm.unit}-${comm.pincode}-${idx}`} 
                         style={{ 
                           display: 'flex', 
                           justifyContent: 'space-between', 
@@ -1240,7 +1587,7 @@ const Commissions = () => {
                         </div>
                         <button 
                           type="button"
-                          onClick={() => handleRemoveRule(idx)} 
+                          onClick={() => handleRemoveRule(comm)} 
                           style={{ 
                             background: 'rgba(239, 68, 68, 0.1)', 
                             border: '1px solid rgba(239, 68, 68, 0.25)', 
@@ -1255,7 +1602,7 @@ const Commissions = () => {
                             fontWeight: 700,
                             transition: 'all 0.2s'
                           }}
-                          title={`Delete ${comm.unit} rule`}
+                          title={`Delete ${comm.unit} (${comm.pincode}) rule`}
                         >
                           <Trash2 size={13} />
                           <span>Delete</span>
@@ -1274,7 +1621,9 @@ const Commissions = () => {
                     color: 'var(--text-dim)',
                     fontStyle: 'italic'
                   }}>
-                    No rules configured yet. Setup a rule above to get started.
+                    {modalSelectedPincodes.length === 0
+                      ? 'Tick at least one registered pincode above to configure rules.'
+                      : 'No rules configured yet for the selected pincode(s). Setup a rule above to get started.'}
                   </div>
                 )}
               </div>
@@ -1282,11 +1631,11 @@ const Commissions = () => {
 
             {/* Action Buttons (Sticky Footer) */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--glass-border)', padding: '16px 20px', background: 'var(--card-bg)', flexShrink: 0 }}>
-              {commissionsList.length > 0 ? (
+              {visibleModalRules.length > 0 ? (
                 <button
                   type="button"
                   onClick={handleDeleteAllRules}
-                  disabled={submitting}
+                  disabled={submitting || modalSelectedPincodes.length === 0}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -1300,7 +1649,7 @@ const Commissions = () => {
                     fontWeight: 700,
                     cursor: 'pointer'
                   }}
-                  title="Delete all commission rules for this category"
+                  title="Delete all commission rules for selected pincode(s)"
                 >
                   <Trash2 size={14} />
                   <span>Delete All Rules</span>
@@ -1317,7 +1666,7 @@ const Commissions = () => {
                 </button>
                 <button 
                   className="btn-primary" 
-                  disabled={submitting} 
+                  disabled={submitting || modalSelectedPincodes.length === 0} 
                   onClick={handleSaveCommissions}
                   style={{ display: 'flex', alignItems: 'center', gap: '8px', borderRadius: '12px', padding: '10px 20px' }}
                 >
@@ -1329,7 +1678,8 @@ const Commissions = () => {
 
           </div>
         </div>
-      )}
+        );
+      })()}
 
     </div>
   );

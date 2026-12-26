@@ -17,6 +17,7 @@ Only the backend endpoints modified in `Zudo-server/server` for strict Location 
 - **Query Params**:
   - `locationId` (optional if branch header is set; overrides global scope via `resolveLocationContext`)
   - `pincode` (optional; filters to exact pincode when provided and not `"all"`)
+  - `pincodes` (optional comma-separated list, e.g. `560091,560092,560005`; filters to `$in` list when provided)
 - **What Changed**: Resolves exact tenant DB via `resolveLocationContext()`, filters by `{ pincode }` when specified, and enriches rules with `locationId` and `locationName`. Returns `404` if `locationId` is invalid/inactive.
 
 ### 1.2 `GET /api/commissions/category/:categoryId`
@@ -25,27 +26,34 @@ Only the backend endpoints modified in `Zudo-server/server` for strict Location 
 - **Query Params**:
   - `locationId` (optional)
   - `pincode` (optional exact pincode filter)
+  - `pincodes` (optional comma-separated pincode list filter)
 - **What Changed**: Resolves the specific tenant DB and returns only rules matching `{ categoryId, pincode }` in that branch DB. Returns `404` if location is invalid/inactive.
 
 ### 1.3 `PUT /api/commissions/category/:categoryId`
 - **Auth**: `protect`
 - **Headers**: `x-location` or `x-tenant-id`
-- **Request Body**:
+- **Request Body** (supports single `pincode` or multi-select `pincodes: string[]`):
   ```json
   {
     "locationId": "6a02e13efa980a3ffed4113b",
-    "pincode": "560091",
+    "pincodes": ["560091", "560092"],
     "commissions": [
       {
         "unit": "pcs",
         "commissionType": "percentage",
         "commissionValue": 6,
         "pincode": "560091"
+      },
+      {
+        "unit": "pcs",
+        "commissionType": "percentage",
+        "commissionValue": 6,
+        "pincode": "560092"
       }
     ]
   }
   ```
-  *(Pass `"commissions": []` to delete all rules for that exact `categoryId` + `pincode`.)*
+  *(Pass `"pincode": "560091"` for single pincode, or `"pincodes": ["560091", ...]` for multiple/all pincodes; pass `"commissions": []` to delete all rules for the specified pincode(s) only.)*
 - **Validation & What Changed**:
   - Requires a specific active branch `locationId` (`400` if global/missing, `403` if branch admin targets another branch, `404` if location or category not found in that tenant DB).
   - Validates `pincode` and every `commissions[i].pincode` against active registered pincodes for that location (`getActivePincodesForLocation()`); rejects blank, `"All"`, unregistered, or mismatched pincodes (`400`).
