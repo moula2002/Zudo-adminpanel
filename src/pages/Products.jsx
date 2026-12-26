@@ -23,6 +23,7 @@ const Products = () => {
   const [selectedSeller, setSelectedSeller] = useState('');
   const [selectedBranch, setSelectedBranch] = useState('all');
   const [selectedPincode, setSelectedPincode] = useState('');
+  const [commissionFilter, setCommissionFilter] = useState('all'); // 'all' | 'with' | 'without'
   const [deleteModalData, setDeleteModalData] = useState({ show: false, productId: null, productName: '' });
   const [simulatorProduct, setSimulatorProduct] = useState(null);
   const [simQty, setSimQty] = useState(1);
@@ -70,12 +71,13 @@ const Products = () => {
           skipCache: true,
           ...(selectedPincode ? { headers: { 'x-pincode': selectedPincode } } : {})
         };
+        const commParams = activeBranchForPincodes ? { locationId: activeBranchForPincodes } : {};
         const [prodRes, catRes, commRes, locRes] = await Promise.allSettled([
           api.get('/products', prodOpts),
           api.get('/categories', { skipCache: true }),
           api.get('/commissions', {
             skipCache: true,
-            ...(selectedPincode ? { params: { pincode: selectedPincode } } : {})
+            ...(Object.keys(commParams).length > 0 ? { params: commParams } : {})
           }),
           api.get('/locations/active', { skipCache: true })
         ]);
@@ -100,11 +102,11 @@ const Products = () => {
       }
     };
     fetchData();
-  }, [refreshFlag, selectedPincode]);
+  }, [refreshFlag, selectedPincode, activeBranchForPincodes]);
 
   const uniqueSellers = Array.from(new Set(products.map(p => p.sellerName || 'Zudo Official')));
 
-  const filteredProducts = products.filter(product => {
+  const baseFilteredProducts = products.filter(product => {
     const matchesSearch = product.name.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesCategory = selectedCategory ? (product.categoryId?._id === selectedCategory || product.categoryId === selectedCategory) : true;
     const matchesSeller = selectedSeller ? (product.sellerName || 'Zudo Official') === selectedSeller : true;
@@ -113,6 +115,19 @@ const Products = () => {
       : getProductBranches(product).some(b => b.id === selectedBranch || b.city.toLowerCase() === selectedBranch.toLowerCase());
     return matchesSearch && matchesCategory && matchesSeller && matchesBranch;
   });
+
+  const configuredCommissionPincodeSet = new Set(
+    (Array.isArray(commissions) ? commissions : [])
+      .filter(c => {
+        if (!c || c.commissionStatus === 'Inactive' || !(Number(c.commissionValue) > 0)) return false;
+        const cPin = String(c.pincode || '').trim();
+        if (!cPin || cPin.toLowerCase() === 'all') return false;
+        if (activeBranchForPincodes && c.locationId && String(c.locationId) !== String(activeBranchForPincodes)) return false;
+        return true;
+      })
+      .map(c => String(c.pincode).trim())
+  );
+  const configuredCommissionPincodes = Array.from(configuredCommissionPincodeSet).sort();
 
   const openDeleteModal = (id, name) => {
     setDeleteModalData({ show: true, productId: id, productName: name });
@@ -191,12 +206,12 @@ const Products = () => {
     let rawSellerPrice = product.sellerPricePerProductUnit !== undefined && product.sellerPricePerProductUnit !== null && Number(product.sellerPricePerProductUnit) > 0
       ? Number(product.sellerPricePerProductUnit)
       : (product.sellerPrice !== undefined && product.sellerPrice !== null && Number(product.sellerPrice) > 0
-          ? Number(product.sellerPrice)
-          : (product.sellerUnitPrice !== undefined && product.sellerUnitPrice !== null && Number(product.sellerUnitPrice) > 0
-              ? Number(product.sellerUnitPrice)
-              : (product.sellerPricePerBaseUnit !== undefined && product.sellerPricePerBaseUnit !== null && Number(product.sellerPricePerBaseUnit) > 0
-                  ? Number(product.sellerPricePerBaseUnit)
-                  : Number(product.price || 0))));
+        ? Number(product.sellerPrice)
+        : (product.sellerUnitPrice !== undefined && product.sellerUnitPrice !== null && Number(product.sellerUnitPrice) > 0
+          ? Number(product.sellerUnitPrice)
+          : (product.sellerPricePerBaseUnit !== undefined && product.sellerPricePerBaseUnit !== null && Number(product.sellerPricePerBaseUnit) > 0
+            ? Number(product.sellerPricePerBaseUnit)
+            : Number(product.price || 0))));
 
     // Fallback to B2B price or variant price if 0
     if (rawSellerPrice <= 0) {
@@ -371,6 +386,22 @@ const Products = () => {
     };
   };
 
+  const baseProductsWithInfo = baseFilteredProducts.map(product => {
+    const info = getProductPricingInfo(product);
+    const hasCommission = info.commissionPerProductUnit > 0 || info.adminCommissionPerBaseUnit > 0;
+    return { product, info, hasCommission };
+  });
+
+  const withCommissionCount = baseProductsWithInfo.filter(x => x.hasCommission).length;
+  const withoutCommissionCount = baseProductsWithInfo.length - withCommissionCount;
+
+  const filteredProductsWithInfo = baseProductsWithInfo.filter(x => {
+    if (commissionFilter === 'with') return x.hasCommission;
+    if (commissionFilter === 'without') return !x.hasCommission;
+    return true;
+  });
+  const filteredProducts = filteredProductsWithInfo.map(x => x.product);
+
   const exportProducts = () => {
     const exportData = filteredProducts.map(product => {
       const info = getProductPricingInfo(product);
@@ -437,12 +468,12 @@ const Products = () => {
               vSeller = productInfo.sellerPricePerProductUnit;
             }
           }
-          
+
           const isFlatVar = productInfo ? productInfo.isFlat : true;
           const expectedComm = adminRate > 0
             ? (isFlatVar
-                ? (vUnitSize > 0 ? Math.round(adminRate * vUnitSize * 100) / 100 : 0)
-                : (vSeller !== undefined ? Math.round((Number(vSeller) * adminRate / 100) * 100) / 100 : 0))
+              ? (vUnitSize > 0 ? Math.round(adminRate * vUnitSize * 100) / 100 : 0)
+              : (vSeller !== undefined ? Math.round((Number(vSeller) * adminRate / 100) * 100) / 100 : 0))
             : 0;
           vComm = expectedComm;
           if (vSeller !== undefined) {
@@ -551,7 +582,9 @@ const Products = () => {
               >
                 <option value="">{pincodes.length === 0 ? 'No Pincodes' : 'No Pincode (₹0 Comm)'}</option>
                 {pincodes.map(pc => (
-                  <option key={pc.code} value={pc.code}>{pc.code}</option>
+                  <option key={pc.code} value={pc.code}>
+                    {pc.code}{configuredCommissionPincodeSet.has(String(pc.code).trim()) ? ' ★ (Commission)' : ''}
+                  </option>
                 ))}
               </select>
             </div>
@@ -575,6 +608,100 @@ const Products = () => {
         </div>
       </div>
 
+      {/* Commission Status Filter Bar */}
+      <div style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: '12px',
+        padding: '12px 18px',
+        borderRadius: '16px',
+        background: 'var(--card-bg)',
+        border: '1px solid var(--glass-border)'
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)', marginRight: '4px' }}>
+            Commission Filter:
+          </span>
+          <button
+            type="button"
+            onClick={() => setCommissionFilter('all')}
+            style={{
+              padding: '6px 14px',
+              borderRadius: '9999px',
+              fontSize: '12px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              border: commissionFilter === 'all' ? '1px solid var(--primary)' : '1px solid var(--glass-border)',
+              background: commissionFilter === 'all' ? 'var(--primary)' : 'var(--input-bg)',
+              color: commissionFilter === 'all' ? '#ffffff' : 'var(--text-main)'
+            }}
+          >
+            All ({baseProductsWithInfo.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setCommissionFilter('with')}
+            style={{
+              padding: '6px 14px',
+              borderRadius: '9999px',
+              fontSize: '12px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              border: commissionFilter === 'with' ? '1px solid #10b981' : '1px solid rgba(16, 185, 129, 0.3)',
+              background: commissionFilter === 'with' ? '#10b981' : 'rgba(16, 185, 129, 0.1)',
+              color: commissionFilter === 'with' ? '#ffffff' : '#10b981'
+            }}
+          >
+            With Commission ({withCommissionCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setCommissionFilter('without')}
+            style={{
+              padding: '6px 14px',
+              borderRadius: '9999px',
+              fontSize: '12px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              border: commissionFilter === 'without' ? '1px solid #f59e0b' : '1px solid rgba(245, 158, 11, 0.3)',
+              background: commissionFilter === 'without' ? '#f59e0b' : 'rgba(245, 158, 11, 0.1)',
+              color: commissionFilter === 'without' ? '#ffffff' : '#f59e0b'
+            }}
+          >
+            Without Commission ({withoutCommissionCount})
+          </button>
+        </div>
+
+        {activeBranchForPincodes && configuredCommissionPincodes.length > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-dim)' }}>
+              Pincodes with Commission:
+            </span>
+            {configuredCommissionPincodes.slice(0, 8).map(pin => (
+              <button
+                key={pin}
+                type="button"
+                onClick={() => setSelectedPincode(prev => (prev === pin ? '' : pin))}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: '8px',
+                  fontSize: '11.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  border: selectedPincode === pin ? '1px solid var(--primary)' : '1px solid rgba(99, 102, 241, 0.3)',
+                  background: selectedPincode === pin ? 'var(--primary)' : 'rgba(99, 102, 241, 0.1)',
+                  color: selectedPincode === pin ? '#ffffff' : 'var(--primary)'
+                }}
+              >
+                {pin}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
       <div className="glass-card" style={{ borderRadius: '24px', overflow: 'hidden' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
           <thead>
@@ -594,10 +721,9 @@ const Products = () => {
           <tbody>
             {loading ? (
               <tr><td colSpan="10" style={{ padding: '48px', textAlign: 'center' }}><Loader2 className="animate-spin" style={{ margin: '0 auto' }} /></td></tr>
-            ) : filteredProducts.length === 0 ? (
+            ) : filteredProductsWithInfo.length === 0 ? (
               <tr><td colSpan="10" style={{ padding: '48px', textAlign: 'center', color: 'var(--text-dim)' }}>No products found matching your search or filter.</td></tr>
-            ) : filteredProducts.map(product => {
-              const info = getProductPricingInfo(product);
+            ) : filteredProductsWithInfo.map(({ product, info, hasCommission }) => {
               const productBranches = getProductBranches(product);
               return (
                 <tr key={product._id} style={{ borderBottom: '1px solid var(--glass-border)' }}>
@@ -608,14 +734,14 @@ const Products = () => {
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                           <span style={{ fontWeight: 600 }}>{product.name}</span>
                           {product.isProductVisible === false && (
-                            <span style={{ 
-                              background: 'rgba(239, 68, 68, 0.15)', 
-                              color: '#ef4444', 
-                              border: '1px solid rgba(239, 68, 68, 0.35)', 
-                              padding: '2px 7px', 
-                              borderRadius: '6px', 
-                              fontSize: '10px', 
-                              fontWeight: 800, 
+                            <span style={{
+                              background: 'rgba(239, 68, 68, 0.15)',
+                              color: '#ef4444',
+                              border: '1px solid rgba(239, 68, 68, 0.35)',
+                              padding: '2px 7px',
+                              borderRadius: '6px',
+                              fontSize: '10px',
+                              fontWeight: 800,
                               letterSpacing: '0.5px',
                               display: 'inline-flex',
                               alignItems: 'center',
@@ -680,6 +806,20 @@ const Products = () => {
                       borderRadius: '12px',
                       border: '1px solid var(--glass-border)'
                     }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                        <span style={{
+                          padding: '2px 8px',
+                          borderRadius: '6px',
+                          fontSize: '10px',
+                          fontWeight: 800,
+                          letterSpacing: '0.3px',
+                          background: hasCommission ? 'rgba(16, 185, 129, 0.14)' : 'rgba(245, 158, 11, 0.12)',
+                          color: hasCommission ? '#10b981' : '#f59e0b',
+                          border: hasCommission ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(245, 158, 11, 0.3)'
+                        }}>
+                          {hasCommission ? 'WITH COMMISSION' : 'WITHOUT COMMISSION (₹0)'}
+                        </span>
+                      </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
                         <span style={{ color: 'var(--text-dim)' }}>1. Product Unit Size:</span>
                         <strong style={{ color: 'var(--text-main)' }}>1 {info.packagingType} = {info.unitSize} {info.productMeasurementUnit}</strong>
@@ -786,7 +926,7 @@ const Products = () => {
         </table>
       </div>
 
-            {/* Quantity-Based Commission Breakdown Simulator Modal */}
+      {/* Quantity-Based Commission Breakdown Simulator Modal */}
       {simulatorProduct && (() => {
         const info = getProductPricingInfo(simulatorProduct);
         const currentQty = Math.max(1, parseInt(simQty, 10) || 1);
@@ -1217,7 +1357,7 @@ const Products = () => {
                       <span>₹{info.sellerPricePerProductUnit.toFixed(2)} × {currentQty} = <strong style={{ color: 'var(--text-main)' }}>₹{simSellerAmount.toFixed(2)} Seller</strong></span>
                       <span style={{ color: 'var(--text-dim)' }}>+</span>
                       <span style={{ background: 'rgba(99, 102, 241, 0.12)', padding: '4px 10px', borderRadius: '6px', color: '#6366f1', fontWeight: 700 }}>
-                        {info.isFlat 
+                        {info.isFlat
                           ? `(₹${info.adminCommissionPerBaseUnit.toFixed(2)}/${info.productMeasurementUnit} × ${info.unitSize} ${info.productMeasurementUnit} = ₹${info.commissionPerProductUnit.toFixed(2)}/pack) × ${currentQty} = ₹${simComm.toFixed(2)} Comm`
                           : `(${info.adminCommissionPerBaseUnit}% = ₹${info.commissionPerProductUnit.toFixed(2)}/pack) × ${currentQty} = ₹${simComm.toFixed(2)} Comm`}
                       </span>
@@ -1267,7 +1407,7 @@ const Products = () => {
       })()}
 
 
-{/* Custom Delete Modal */}
+      {/* Custom Delete Modal */}
       {deleteModalData.show && (
         <div style={{
           position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(8px)',
