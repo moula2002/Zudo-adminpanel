@@ -65,6 +65,7 @@ const Banners = lazyWithRetry(() => import('./pages/Banners'));
 const Profile = lazyWithRetry(() => import('./pages/Profile'));
 const Sales = lazyWithRetry(() => import('./pages/Sales'));
 const Commissions = lazyWithRetry(() => import('./pages/Commissions'));
+const Coupons = lazyWithRetry(() => import('./pages/Coupons'));
 const Reports = lazyWithRetry(() => import('./pages/Reports'));
 const Invoices = lazyWithRetry(() => import('./pages/Invoices'));
 const Settings = lazyWithRetry(() => import('./pages/Settings'));
@@ -109,6 +110,7 @@ function App() {
                           <Route path="/categories" element={<Categories />} />
                           <Route path="/subcategories" element={<SubCategories />} />
                           <Route path="/commissions" element={<Commissions />} />
+                          <Route path="/coupons" element={<Coupons />} />
                           <Route path="/sales" element={<Sales />} />
                           <Route path="/drivers" element={<Drivers />} />
                           <Route path="/attendance" element={<Attendance />} />
