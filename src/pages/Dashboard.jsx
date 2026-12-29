@@ -223,15 +223,24 @@ const Dashboard = () => {
       })).sort((a, b) => b.value - a.value);
       setChartData(cData);
 
-      const rData = [
-        { name: 'Mon', revenue: totalRevenue * 0.1 },
-        { name: 'Tue', revenue: totalRevenue * 0.15 },
-        { name: 'Wed', revenue: totalRevenue * 0.12 },
-        { name: 'Thu', revenue: totalRevenue * 0.18 },
-        { name: 'Fri', revenue: totalRevenue * 0.22 },
-        { name: 'Sat', revenue: totalRevenue * 0.13 },
-        { name: 'Sun', revenue: totalRevenue * 0.1 },
-      ];
+      // Compute actual daily revenue over the last 7 calendar days from live orders
+      const rData = [];
+      for (let offset = 6; offset >= 0; offset--) {
+        const dDate = new Date(today);
+        dDate.setDate(today.getDate() - offset);
+        const dayRevenue = ordersList.reduce((sum, order) => {
+          if (order.orderStatus === 'Cancelled' || !order.createdAt) return sum;
+          const oDate = new Date(order.createdAt);
+          const sameDay = oDate.getDate() === dDate.getDate() &&
+            oDate.getMonth() === dDate.getMonth() &&
+            oDate.getFullYear() === dDate.getFullYear();
+          return sameDay ? sum + Number(order.totalAmount || 0) : sum;
+        }, 0);
+        rData.push({
+          name: dDate.toLocaleDateString('en-IN', { weekday: 'short' }),
+          revenue: Math.round(dayRevenue)
+        });
+      }
       setRevenueData(rData);
 
     } catch (err) {
@@ -281,7 +290,11 @@ const Dashboard = () => {
             {user.role === 'sales' ? 'Sales Intel Command' : 'Dashboard Overview'}
           </h1>
           <p style={{ fontSize: '14px', color: 'var(--text-dim)', marginTop: '4px' }}>
-            Synchronized data from {stats.locations} active business zones
+            {loading
+              ? 'Loading live analytics...'
+              : stats.locations > 0
+                ? `Synchronized data from ${stats.locations} active business zone${stats.locations === 1 ? '' : 's'}`
+                : 'Live operational analytics'}
           </p>
         </div>
         <button
@@ -310,7 +323,6 @@ const Dashboard = () => {
             value={`₹${stats.totalRevenue.toLocaleString()}`}
             icon={IndianRupee}
             color="#6366f1"
-            trend={12}
             onClick={() => navigate('/orders')}
             actionLabel="Orders"
           />
@@ -335,7 +347,6 @@ const Dashboard = () => {
             subValue="Orders"
             icon={ShoppingBag}
             color="#8b5cf6"
-            trend={8}
             onClick={() => navigate('/orders')}
             actionLabel="Orders"
           />
@@ -348,7 +359,6 @@ const Dashboard = () => {
             subValue="Active Sellers"
             icon={Store}
             color="#f59e0b"
-            trend={15}
             onClick={() => navigate('/sellers')}
             actionLabel="Sellers"
           />
