@@ -70,9 +70,34 @@ const DashboardLayout = ({ children }) => {
     };
   }, [isSwitchingLocation]);
 
-  // Responsive state
+  // Responsive & persistent sidebar state
   const [isMobile, setIsMobile] = React.useState(() => typeof window !== 'undefined' && window.innerWidth <= 1024);
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(() => {
+    try {
+      return localStorage.getItem('zudo_admin_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const isSidebarCollapsed = !isMobile && sidebarCollapsed;
+
+  const handleToggleSidebar = () => {
+    if (isMobile) {
+      setSidebarOpen(prev => !prev);
+    } else {
+      setSidebarCollapsed(prev => {
+        const next = !prev;
+        try {
+          localStorage.setItem('zudo_admin_sidebar_collapsed', String(next));
+        } catch {
+          // Ignore storage error
+        }
+        return next;
+      });
+    }
+  };
 
   React.useEffect(() => {
     const handleResize = () => {
@@ -335,8 +360,8 @@ const DashboardLayout = ({ children }) => {
 
       {/* Sidebar */}
       <aside className="animate-slide" style={{
-        width: '280px',
-        padding: '24px 14px',
+        width: isMobile ? '280px' : (isSidebarCollapsed ? '82px' : '280px'),
+        padding: isSidebarCollapsed ? '24px 10px' : '24px 14px',
         margin: isMobile ? '0' : '16px',
         display: 'flex',
         flexDirection: 'column',
@@ -348,7 +373,8 @@ const DashboardLayout = ({ children }) => {
         bottom: isMobile ? 0 : '16px',
         borderRadius: isMobile ? '0 24px 24px 0' : '16px',
         transform: isMobile ? (sidebarOpen ? 'translateX(0)' : 'translateX(-110%)') : 'none',
-        transition: 'transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), margin 0.3s, height 0.3s, border-radius 0.3s',
+        transition: 'width 0.3s cubic-bezier(0.4, 0, 0.2, 1), padding 0.3s ease, transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), margin 0.3s, height 0.3s, border-radius 0.3s',
+        overflow: 'hidden',
         boxSizing: 'border-box',
         background: isMobile ? (theme === 'dark' ? '#0f172a' : '#ffffff') : 'var(--glass-bg)',
         backdropFilter: 'blur(16px)',
@@ -356,17 +382,26 @@ const DashboardLayout = ({ children }) => {
         border: '1px solid var(--glass-border)',
         boxShadow: isMobile && sidebarOpen ? '0 20px 40px rgba(0,0,0,0.35)' : 'none'
       }}>
-        <div style={{ padding: '4px 12px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
-          <div>
+        <div style={{
+          padding: isSidebarCollapsed ? '4px 0 18px' : '4px 12px 20px',
+          display: 'flex',
+          justifyContent: isSidebarCollapsed ? 'center' : 'space-between',
+          alignItems: 'center',
+          flexShrink: 0
+        }}>
+          <div style={{ textAlign: isSidebarCollapsed ? 'center' : 'left' }}>
             <h1 style={{
-              fontSize: '26px',
+              fontSize: isSidebarCollapsed ? '22px' : '26px',
               fontWeight: 800,
               background: 'linear-gradient(135deg, #6366f1, #ec4899)',
               WebkitBackgroundClip: 'text',
               WebkitTextFillColor: 'transparent',
-              letterSpacing: '0.5px'
-            }}>ZUDO</h1>
-            <p style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '2px', fontWeight: 500 }}>Admin Panel v1.0</p>
+              letterSpacing: '0.5px',
+              margin: 0
+            }}>{isSidebarCollapsed ? 'Z' : 'ZUDO'}</h1>
+            {!isSidebarCollapsed && (
+              <p style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '2px', fontWeight: 500, whiteSpace: 'nowrap' }}>Admin Panel v1.0</p>
+            )}
           </div>
           {isMobile && (
             <button
@@ -395,7 +430,7 @@ const DashboardLayout = ({ children }) => {
             minHeight: 0,
             overflowY: 'auto',
             overflowX: 'hidden',
-            paddingRight: '6px',
+            paddingRight: isSidebarCollapsed ? '0' : '6px',
             display: 'flex',
             flexDirection: 'column',
             gap: '3px'
@@ -422,9 +457,10 @@ const DashboardLayout = ({ children }) => {
                     style={{
                       display: 'flex',
                       alignItems: 'center',
-                      gap: '12px',
-                      padding: '10px 14px',
-                      paddingRight: hasChildren ? '36px' : '14px',
+                      justifyContent: isSidebarCollapsed ? 'center' : 'flex-start',
+                      gap: isSidebarCollapsed ? '0' : '12px',
+                      padding: isSidebarCollapsed ? '11px' : '10px 14px',
+                      paddingRight: isSidebarCollapsed ? '11px' : (hasChildren ? '36px' : '14px'),
                       borderRadius: '12px',
                       width: '100%',
                       textDecoration: 'none',
@@ -452,18 +488,20 @@ const DashboardLayout = ({ children }) => {
                     title={item.label}
                   >
                     <item.icon size={18} style={{ flexShrink: 0, opacity: isActive ? 1 : 0.85 }} />
-                    <span style={{
-                      fontWeight: isActive ? 600 : 500,
-                      fontSize: '13.5px',
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis'
-                    }}>
-                      {item.label}
-                    </span>
+                    {!isSidebarCollapsed && (
+                      <span style={{
+                        fontWeight: isActive ? 600 : 500,
+                        fontSize: '13.5px',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis'
+                      }}>
+                        {item.label}
+                      </span>
+                    )}
                   </Link>
 
-                  {hasChildren && (
+                  {hasChildren && !isSidebarCollapsed && (
                     <button
                       type="button"
                       onClick={(e) => toggleSubmenu(item.id, e)}
@@ -503,7 +541,7 @@ const DashboardLayout = ({ children }) => {
                   )}
                 </div>
 
-                {hasChildren && isExpanded && (
+                {hasChildren && isExpanded && !isSidebarCollapsed && (
                   <div
                     style={{
                       margin: '4px 0 6px 18px',
@@ -581,8 +619,8 @@ const DashboardLayout = ({ children }) => {
           })}
         </nav>
 
-        <div className="glass-card" style={{ padding: '12px 14px', borderRadius: '14px', marginTop: '14px', flexShrink: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
+        <div className="glass-card" style={{ padding: isSidebarCollapsed ? '10px 8px' : '12px 14px', borderRadius: '14px', marginTop: '14px', flexShrink: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: isSidebarCollapsed ? 'center' : 'flex-start', gap: isSidebarCollapsed ? '0' : '10px', marginBottom: isSidebarCollapsed ? '10px' : '12px' }}>
             <div style={{
               width: '36px',
               height: '36px',
@@ -595,20 +633,23 @@ const DashboardLayout = ({ children }) => {
               color: 'white',
               flexShrink: 0,
               fontSize: '15px'
-            }}>
+            }} title={admin.name || 'Admin'}>
               {admin.name?.[0] || 'A'}
             </div>
-            <div style={{ overflow: 'hidden', minWidth: 0 }}>
-              <p style={{ fontSize: '13px', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{admin.name || 'Admin'}</p>
-              <p style={{ fontSize: '11px', color: 'var(--text-dim)', textTransform: 'capitalize', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{admin.role?.replace('_', ' ') || 'Super Admin'}</p>
-            </div>
+            {!isSidebarCollapsed && (
+              <div style={{ overflow: 'hidden', minWidth: 0 }}>
+                <p style={{ fontSize: '13px', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{admin.name || 'Admin'}</p>
+                <p style={{ fontSize: '11px', color: 'var(--text-dim)', textTransform: 'capitalize', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{admin.role?.replace('_', ' ') || 'Super Admin'}</p>
+              </div>
+            )}
           </div>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <div style={{ display: 'flex', flexDirection: isSidebarCollapsed ? 'column' : 'row', gap: '8px', alignItems: 'center' }}>
             <button
               type="button"
               onClick={toggleTheme}
               style={{
-                flex: 1,
+                flex: isSidebarCollapsed ? 'none' : 1,
+                width: isSidebarCollapsed ? '100%' : 'auto',
                 padding: '8px 10px',
                 borderRadius: '9px',
                 border: '1px solid var(--glass-border)',
@@ -630,13 +671,14 @@ const DashboardLayout = ({ children }) => {
               ) : (
                 <Moon size={15} style={{ color: '#6366f1', strokeWidth: 2.2 }} />
               )}
-              <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+              {!isSidebarCollapsed && <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>}
             </button>
             <button
               type="button"
               onClick={handleLogout}
               style={{
-                flex: 1,
+                flex: isSidebarCollapsed ? 'none' : 1,
+                width: isSidebarCollapsed ? '100%' : 'auto',
                 padding: '8px 10px',
                 borderRadius: '9px',
                 border: '1px solid var(--glass-border)',
@@ -651,9 +693,10 @@ const DashboardLayout = ({ children }) => {
                 fontWeight: 600,
                 transition: 'all 0.2s ease'
               }}
+              title="Logout"
             >
               <LogOut size={15} />
-              <span>Logout</span>
+              {!isSidebarCollapsed && <span>Logout</span>}
             </button>
           </div>
         </div>
@@ -662,14 +705,14 @@ const DashboardLayout = ({ children }) => {
       {/* Main Content */}
       <main style={{
         flex: 1,
-        marginLeft: isMobile ? '0' : '312px',
+        marginLeft: isMobile ? '0' : (isSidebarCollapsed ? '114px' : '312px'),
         padding: isMobile ? '14px' : '32px',
         minWidth: 0,
         maxWidth: '100%',
         overflowX: 'clip',
         boxSizing: 'border-box',
         scrollBehavior: 'smooth',
-        transition: 'margin-left 0.3s, padding 0.3s'
+        transition: 'margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1), padding 0.3s'
       }}>
         <header style={{
           display: 'flex',
@@ -688,32 +731,32 @@ const DashboardLayout = ({ children }) => {
             width: isMobile ? '100%' : 'auto'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-              {isMobile && (
-                <button
-                  type="button"
-                  aria-label="Open navigation menu"
-                  onClick={() => setSidebarOpen(prev => !prev)}
-                  style={{
-                    width: '42px',
-                    height: '42px',
-                    minWidth: '42px',
-                    minHeight: '42px',
-                    padding: 0,
-                    borderRadius: '12px',
-                    border: '1px solid var(--glass-border)',
-                    background: 'var(--card-bg)',
-                    color: 'var(--text-main)',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
-                    flexShrink: 0
-                  }}
-                >
-                  <Menu size={22} />
-                </button>
-              )}
+              <button
+                type="button"
+                aria-label={isMobile ? (sidebarOpen ? 'Close navigation menu' : 'Open navigation menu') : (sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar')}
+                title={isMobile ? (sidebarOpen ? 'Close Menu' : 'Open Menu') : (sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar')}
+                onClick={handleToggleSidebar}
+                style={{
+                  width: '42px',
+                  height: '42px',
+                  minWidth: '42px',
+                  minHeight: '42px',
+                  padding: 0,
+                  borderRadius: '12px',
+                  border: '1px solid var(--glass-border)',
+                  background: 'var(--card-bg)',
+                  color: 'var(--text-main)',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
+                  flexShrink: 0,
+                  transition: 'transform 0.2s ease, background-color 0.2s ease'
+                }}
+              >
+                <Menu size={20} />
+              </button>
               <h2 style={{
                 fontSize: isMobile ? '20px' : '24px',
                 fontWeight: 700,
