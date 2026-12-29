@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import axios from '../utils/api';
 import toast from 'react-hot-toast';
 import * as XLSX from 'xlsx';
@@ -10,6 +10,7 @@ import {
   Search,
   RefreshCw,
   Download,
+  Printer,
   CheckCircle2,
   Clock,
   Eye,
@@ -61,6 +62,7 @@ const Pickups = () => {
   const [showDriverModal, setShowDriverModal] = useState(false);
   const [assignTargetOrder, setAssignTargetOrder] = useState(null);
   const [otpInputMap, setOtpInputMap] = useState({});
+  const printIframeRef = useRef(null);
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth <= 768);
@@ -243,6 +245,477 @@ const Pickups = () => {
     toast.success('Exported pickups report');
   };
 
+  const escapeHtml = (value) => {
+    if (value === null || value === undefined) return '';
+    return String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  };
+
+  const triggerIframePrint = (html) => {
+    const iframe = printIframeRef.current;
+    if (!iframe || !iframe.contentWindow) {
+      toast.error('Print frame is not ready');
+      return;
+    }
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(html);
+    doc.close();
+    setTimeout(() => {
+      try {
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+      } catch (err) {
+        console.error('Print trigger failed:', err);
+        toast.error('Failed to open print dialog');
+      }
+    }, 250);
+  };
+
+  const handlePrintPickupsList = () => {
+    if (filteredPickups.length === 0) {
+      toast.error('No pickup records available to print');
+      return;
+    }
+
+    const totalOrderAmount = filteredPickups.reduce((sum, p) => sum + Number(p.totalAmount || 0), 0);
+    const printedAt = new Date().toLocaleString('en-IN');
+
+    const rowsHtml = filteredPickups.map((p, index) => {
+      const seg = p.customerSegment || (p.customer?.role === 'b2b' ? 'B2B' : 'B2C');
+      const points = p.pickupPoints || [];
+      const pointsHtml = points.length === 0
+        ? '<span style="color:#64748b;">No pickup points</span>'
+        : points.map((pt) => {
+          const itemsSummary = (pt.items || []).map(it =>
+            `${escapeHtml(it.name)}${it.variantSize ? ` (${escapeHtml(it.variantSize)})` : ''} x${it.quantity || 1}`
+          ).join(', ');
+          return `
+            <div style="margin-bottom:6px; padding-bottom:5px; border-bottom:1px dashed #e2e8f0;">
+              <div style="font-weight:700; color:#0f172a;">
+                ${escapeHtml(pt.sellerName || 'Merchant Partner')}
+                ${pt.sellerPhone ? `<span style="font-weight:500; color:#475569;"> (${escapeHtml(pt.sellerPhone)})</span>` : ''}
+              </div>
+              <div style="font-size:10px; color:#475569; margin-top:1px;">${escapeHtml(pt.pickupAddress || 'No address')}</div>
+              <div style="font-size:10px; color:#334155; margin-top:2px;"><strong>Items:</strong> ${itemsSummary || '-'}</div>
+            </div>
+          `;
+        }).join('');
+
+      const otpText = points.length > 1
+        ? points.map(pt => escapeHtml(pt.pickupCode || p.pickupCode || 'N/A')).join('<br/>')
+        : escapeHtml(points[0]?.pickupCode || p.pickupCode || 'N/A');
+
+      const totalItems = points.reduce((sum, pt) => sum + (pt.items || []).reduce((s, it) => s + (it.quantity || 1), 0), 0);
+      const activeDriver = p.isReturnPickup && p.returnDriverId ? p.returnDriverId : p.driverId;
+      const driverHtml = activeDriver
+        ? `<div style="font-weight:700; color:#0f172a;">${escapeHtml(activeDriver.name)}</div>
+           <div style="font-size:10px; color:#475569;">${escapeHtml(activeDriver.phone || '')}</div>
+           ${(activeDriver.vehicleNo || activeDriver.vehicleDetails) ? `<div style="font-size:10px; color:#4f46e5; font-weight:600;">${escapeHtml(activeDriver.vehicleNo || activeDriver.vehicleDetails)}</div>` : ''}`
+        : '<span style="color:#b45309; font-weight:700;">Unassigned</span>';
+
+      return `
+        <tr>
+          <td style="text-align:center; font-weight:700;">${index + 1}</td>
+          <td>
+            <div style="font-weight:800; color:#4f46e5; font-size:12px;">#${escapeHtml(p.orderRef)}</div>
+            <div style="margin-top:2px;">
+              <span class="seg-badge">${escapeHtml(seg)}</span>
+              ${p.isReturnPickup ? '<span class="ret-badge">RETURN</span>' : ''}
+            </div>
+            <div style="font-size:10px; color:#64748b; margin-top:3px;">${p.createdAt ? escapeHtml(new Date(p.createdAt).toLocaleString('en-IN')) : '-'}</div>
+          </td>
+          <td>${pointsHtml}</td>
+          <td style="font-family:monospace; font-weight:800; font-size:12px; color:#6d28d9; text-align:center;">${otpText}</td>
+          <td style="text-align:center;">
+            <div style="font-weight:700;">${totalItems}</div>
+            <div style="font-size:10px; color:#475569;">&#8377;${Number(p.totalAmount || 0).toLocaleString('en-IN')}</div>
+          </td>
+          <td>${driverHtml}</td>
+          <td>
+            <div style="font-weight:700; color:#0f172a;">${escapeHtml(p.customer?.name || 'Customer')}</div>
+            ${p.customer?.phone ? `<div style="font-size:10px; color:#475569;">${escapeHtml(p.customer.phone)}</div>` : ''}
+            ${p.customer?.address ? `<div style="font-size:10px; color:#64748b; margin-top:2px;">${escapeHtml(p.customer.address)}</div>` : ''}
+          </td>
+          <td style="text-align:center;">
+            <span class="status-pill">${escapeHtml(p.orderStatus)}</span>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    const html = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>ZUDO Pickup Dispatch Report</title>
+        <style>
+          @page { size: A4 landscape; margin: 10mm; }
+          * { box-sizing: border-box; }
+          body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+            color: #0f172a;
+            margin: 0;
+            padding: 0;
+            font-size: 11px;
+            line-height: 1.35;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+          }
+          .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #0f172a;
+            margin-bottom: 10px;
+          }
+          .brand { font-size: 20px; font-weight: 900; color: #4f46e5; margin: 0; letter-spacing: -0.3px; }
+          .subtitle { font-size: 11px; color: #475569; margin: 2px 0 0; }
+          .meta { text-align: right; font-size: 10.5px; color: #334155; }
+          .summary-strip {
+            display: flex;
+            gap: 14px;
+            flex-wrap: wrap;
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            padding: 8px 12px;
+            margin-bottom: 12px;
+            font-size: 11px;
+          }
+          table { width: 100%; border-collapse: collapse; }
+          th {
+            background: #f1f5f9;
+            color: #1e293b;
+            font-size: 10px;
+            font-weight: 800;
+            text-transform: uppercase;
+            padding: 7px 8px;
+            border: 1px solid #cbd5e1;
+            text-align: left;
+          }
+          td {
+            border: 1px solid #cbd5e1;
+            padding: 7px 8px;
+            vertical-align: top;
+          }
+          tr { page-break-inside: avoid; }
+          .seg-badge {
+            display: inline-block;
+            font-size: 9px;
+            font-weight: 800;
+            padding: 1px 5px;
+            border-radius: 4px;
+            background: #e0e7ff;
+            color: #3730a3;
+          }
+          .ret-badge {
+            display: inline-block;
+            font-size: 9px;
+            font-weight: 800;
+            padding: 1px 5px;
+            border-radius: 4px;
+            background: #fce7f3;
+            color: #be185d;
+            margin-left: 3px;
+          }
+          .status-pill {
+            display: inline-block;
+            font-size: 10px;
+            font-weight: 700;
+            padding: 3px 7px;
+            border-radius: 4px;
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            white-space: nowrap;
+          }
+          .footer {
+            margin-top: 14px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            color: #64748b;
+          }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div>
+            <h1 class="brand">ZUDO — Pickup Points &amp; Dispatch Printout</h1>
+            <p class="subtitle">Seller Pickup Manifest, Pickup OTP Verification &amp; Driver Dispatch Sheet</p>
+          </div>
+          <div class="meta">
+            <div><strong>Printed On:</strong> ${escapeHtml(printedAt)}</div>
+            <div><strong>Tab Filter:</strong> ${escapeHtml(activeTab)} | <strong>Segment:</strong> ${escapeHtml(segmentFilter)}</div>
+            ${searchQuery.trim() ? `<div><strong>Search:</strong> &quot;${escapeHtml(searchQuery.trim())}&quot;</div>` : ''}
+          </div>
+        </div>
+
+        <div class="summary-strip">
+          <div><strong>Total Pickups:</strong> ${filteredPickups.length}</div>
+          <div><strong>Ready for Pickup:</strong> ${stats.readyCount}</div>
+          <div><strong>Picked Up:</strong> ${stats.pickedUpCount}</div>
+          <div><strong>Out for Delivery:</strong> ${stats.transitCount}</div>
+          <div><strong>Delivered:</strong> ${stats.deliveredCount}</div>
+          <div><strong>Total Value:</strong> &#8377;${totalOrderAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th style="width:32px; text-align:center;">#</th>
+              <th style="width:115px;">Order Ref</th>
+              <th style="width:270px;">Pickup Point(s) &amp; Items</th>
+              <th style="width:90px; text-align:center;">Pickup OTP</th>
+              <th style="width:80px; text-align:center;">Qty / Amt</th>
+              <th style="width:125px;">Assigned Driver</th>
+              <th style="width:180px;">Drop Customer</th>
+              <th style="width:95px; text-align:center;">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+          </tbody>
+        </table>
+
+        <div class="footer">
+          <div>Generated from ZUDO Admin Panel (Pickups &amp; Dispatch)</div>
+          <div>Dispatch Supervisor Signature: ________________________</div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    triggerIframePrint(html);
+  };
+
+  const handlePrintSinglePickup = (pickup) => {
+    if (!pickup) return;
+    const seg = pickup.customerSegment || (pickup.customer?.role === 'b2b' ? 'B2B' : 'B2C');
+    const points = pickup.pickupPoints || [];
+    const activeDriver = pickup.isReturnPickup && pickup.returnDriverId ? pickup.returnDriverId : pickup.driverId;
+
+    const pointsHtml = points.length === 0
+      ? '<div style="padding:12px; border:1px solid #cbd5e1; border-radius:6px; color:#64748b;">No seller pickup points available.</div>'
+      : points.map((pt, idx) => {
+        const itemsRows = (pt.items || []).map((it, i) => `
+          <tr>
+            <td style="text-align:center; width:36px;">${i + 1}</td>
+            <td style="font-weight:600;">${escapeHtml(it.name)}</td>
+            <td style="text-align:center; width:110px;">${escapeHtml(it.variantSize || '-')}</td>
+            <td style="text-align:center; width:64px; font-weight:800;">x${it.quantity || 1}</td>
+          </tr>
+        `).join('');
+
+        return `
+          <div class="point-card">
+            <div class="point-head">
+              <div>
+                <div style="font-size:13px; font-weight:800; color:#0f172a;">Pickup Point ${idx + 1}: ${escapeHtml(pt.sellerName || 'Merchant Partner')}</div>
+                ${pt.sellerPhone ? `<div style="font-size:11px; color:#475569; margin-top:2px;">Phone: ${escapeHtml(pt.sellerPhone)}</div>` : ''}
+                <div style="font-size:11px; color:#334155; margin-top:3px;">Address: ${escapeHtml(pt.pickupAddress || 'No address')}</div>
+              </div>
+              <div style="text-align:right;">
+                <div class="otp-pill">Seller OTP: ${escapeHtml(pt.pickupCode || pickup.pickupCode || 'N/A')}</div>
+                <div style="font-size:11px; font-weight:700; margin-top:4px; color:#334155;">Status: ${escapeHtml(pt.pickupStatus || pickup.orderStatus)}</div>
+              </div>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th style="text-align:center;">#</th>
+                  <th>Item Name</th>
+                  <th style="text-align:center;">Unit / Size</th>
+                  <th style="text-align:center;">Qty</th>
+                </tr>
+              </thead>
+              <tbody>${itemsRows || '<tr><td colspan="4" style="text-align:center; color:#64748b;">No items listed</td></tr>'}</tbody>
+            </table>
+          </div>
+        `;
+      }).join('');
+
+    const html = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Pickup Slip #${escapeHtml(pickup.orderRef)}</title>
+        <style>
+          @page { size: A4 portrait; margin: 12mm; }
+          * { box-sizing: border-box; }
+          body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+            color: #0f172a;
+            margin: 0;
+            padding: 0;
+            font-size: 11.5px;
+            line-height: 1.4;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+          }
+          .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            border-bottom: 2px solid #0f172a;
+            padding-bottom: 10px;
+            margin-bottom: 12px;
+          }
+          .brand { font-size: 22px; font-weight: 900; color: #4f46e5; margin: 0; }
+          .slip-title {
+            background: #0f172a;
+            color: #ffffff;
+            padding: 5px 10px;
+            border-radius: 5px;
+            font-size: 11px;
+            font-weight: 800;
+            display: inline-block;
+            letter-spacing: 0.4px;
+          }
+          .grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 12px;
+          }
+          .box {
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            padding: 9px 11px;
+            background: #f8fafc;
+          }
+          .box-label {
+            font-size: 9.5px;
+            font-weight: 800;
+            color: #64748b;
+            text-transform: uppercase;
+            margin-bottom: 4px;
+          }
+          .otp-value {
+            font-family: monospace;
+            font-size: 18px;
+            font-weight: 900;
+            color: #4f46e5;
+          }
+          .point-card {
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 10px;
+            margin-bottom: 12px;
+            page-break-inside: avoid;
+          }
+          .point-head {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 8px;
+          }
+          .otp-pill {
+            font-family: monospace;
+            font-weight: 800;
+            font-size: 12px;
+            background: #ede9fe;
+            color: #5b21b6;
+            padding: 4px 8px;
+            border-radius: 5px;
+            display: inline-block;
+          }
+          table { width: 100%; border-collapse: collapse; }
+          th {
+            background: #f1f5f9;
+            font-size: 10px;
+            font-weight: 800;
+            text-transform: uppercase;
+            padding: 5px 7px;
+            border: 1px solid #cbd5e1;
+            text-align: left;
+          }
+          td {
+            border: 1px solid #cbd5e1;
+            padding: 5px 7px;
+            font-size: 11px;
+          }
+          .signatures {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 16px;
+            margin-top: 34px;
+          }
+          .sig-line {
+            border-top: 1px dashed #64748b;
+            text-align: center;
+            padding-top: 5px;
+            font-size: 10px;
+            font-weight: 700;
+            color: #475569;
+          }
+        </style>
+      </head>
+      <body>
+        <div class="top-bar">
+          <div>
+            <h1 class="brand">ZUDO</h1>
+            <div style="font-size:11px; color:#475569;">Pickup Points &amp; Dispatch Verification Slip</div>
+            ${pickup.locationName ? `<div style="font-size:10.5px; color:#4f46e5; font-weight:700; margin-top:2px;">Branch: ${escapeHtml(pickup.locationName)}</div>` : ''}
+          </div>
+          <div style="text-align:right;">
+            <div class="slip-title">${pickup.isReturnPickup ? 'RETURN PICKUP SLIP' : 'PICKUP DISPATCH SLIP'}</div>
+            <div style="font-size:14px; font-weight:900; margin-top:5px;">Order #${escapeHtml(pickup.orderRef)} (${escapeHtml(seg)})</div>
+            <div style="font-size:10.5px; color:#475569;">Status: <strong>${escapeHtml(pickup.orderStatus)}</strong></div>
+            <div style="font-size:10px; color:#64748b;">Printed: ${escapeHtml(new Date().toLocaleString('en-IN'))}</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="box">
+            <div class="box-label">Seller Pickup OTP (Driver &harr; Seller)</div>
+            <div class="otp-value">${escapeHtml(pickup.pickupCode || 'N/A')}</div>
+          </div>
+          <div class="box">
+            <div class="box-label">${pickup.isReturnPickup ? 'Return Customer Pickup OTP' : 'Customer Delivery OTP'}</div>
+            <div class="otp-value" style="color:#059669;">
+              ${escapeHtml(pickup.isReturnPickup
+                ? (pickup.returnCustomerOtp || 'Pending Driver')
+                : (pickup.deliveryOtp || (pickup.orderStatus === 'Delivered' ? 'Verified' : 'Generated on Dispatch')))}
+            </div>
+          </div>
+        </div>
+
+        ${pointsHtml}
+
+        <div class="grid-2">
+          <div class="box">
+            <div class="box-label">Assigned Driver</div>
+            <div style="font-weight:800; font-size:12px;">${escapeHtml(activeDriver?.name || 'Unassigned')}</div>
+            ${activeDriver?.phone ? `<div style="font-size:11px; color:#334155;">Phone: ${escapeHtml(activeDriver.phone)}</div>` : ''}
+            ${(activeDriver?.vehicleNo || activeDriver?.vehicleDetails) ? `<div style="font-size:11px; color:#4f46e5; font-weight:700;">Vehicle: ${escapeHtml(activeDriver.vehicleNo || activeDriver.vehicleDetails)}</div>` : ''}
+          </div>
+          <div class="box">
+            <div class="box-label">Drop Destination (Customer)</div>
+            <div style="font-weight:800; font-size:12px;">${escapeHtml(pickup.customer?.name || 'Customer')}</div>
+            ${pickup.customer?.phone ? `<div style="font-size:11px; color:#334155;">Phone: ${escapeHtml(pickup.customer.phone)}</div>` : ''}
+            ${pickup.customer?.address ? `<div style="font-size:11px; color:#475569;">${escapeHtml(pickup.customer.address)}</div>` : ''}
+            <div style="font-size:11px; font-weight:800; margin-top:4px;">Order Total: &#8377;${Number(pickup.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })} (${escapeHtml(pickup.paymentMethod || 'COD')})</div>
+          </div>
+        </div>
+
+        <div class="signatures">
+          <div class="sig-line">Seller Handover Signature</div>
+          <div class="sig-line">Driver Pickup Signature</div>
+          <div class="sig-line">Admin / Dispatch Stamp</div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    triggerIframePrint(html);
+  };
+
   const tabs = [
     { id: 'All', label: `All (${stats.total})` },
     { id: 'Ready for Pickup', label: `Ready for Pickup (${stats.readyCount})` },
@@ -267,6 +740,27 @@ const Pickups = () => {
         </div>
 
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <button
+            onClick={handlePrintPickupsList}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '0 16px',
+              height: '42px',
+              borderRadius: '12px',
+              background: 'rgba(99, 102, 241, 0.14)',
+              color: '#6366f1',
+              border: '1px solid rgba(99, 102, 241, 0.3)',
+              fontWeight: 600,
+              fontSize: '13px',
+              cursor: 'pointer'
+            }}
+            title="Print Pickup Dispatch Report"
+          >
+            <Printer size={16} /> Printout
+          </button>
+
           <button
             onClick={exportToExcel}
             style={{
@@ -476,7 +970,7 @@ const Pickups = () => {
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
+                  <div style={{ display: 'flex', gap: '8px', marginTop: '4px', flexWrap: 'wrap' }}>
                     {!p.driverId && (
                       <button
                         onClick={() => { setAssignTargetOrder(p); setShowDriverModal(true); }}
@@ -494,6 +988,12 @@ const Pickups = () => {
                         Mark Picked Up
                       </button>
                     )}
+                    <button
+                      onClick={() => handlePrintSinglePickup(p)}
+                      style={{ padding: '8px 12px', borderRadius: '8px', background: 'rgba(99, 102, 241, 0.14)', color: '#6366f1', border: '1px solid rgba(99, 102, 241, 0.3)', fontSize: '12px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                    >
+                      <Printer size={13} /> Print
+                    </button>
                     <button
                       onClick={() => setSelectedPickup(p)}
                       style={{ padding: '8px 12px', borderRadius: '8px', background: 'var(--glass-bg)', color: 'var(--text-main)', border: '1px solid var(--glass-border)', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
@@ -704,6 +1204,26 @@ const Pickups = () => {
                           )}
 
                           <button
+                            onClick={() => handlePrintSinglePickup(p)}
+                            style={{
+                              padding: '6px 10px',
+                              borderRadius: '8px',
+                              background: 'rgba(99, 102, 241, 0.14)',
+                              color: '#6366f1',
+                              border: '1px solid rgba(99, 102, 241, 0.3)',
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px'
+                            }}
+                            title="Print Pickup Slip"
+                          >
+                            <Printer size={13} /> Print
+                          </button>
+
+                          <button
                             onClick={() => setSelectedPickup(p)}
                             style={{
                               padding: '6px 10px',
@@ -744,9 +1264,29 @@ const Pickups = () => {
                   Order Status: <strong style={{ color: getBadgeStyle(selectedPickup.orderStatus).color }}>{selectedPickup.orderStatus}</strong>
                 </div>
               </div>
-              <button onClick={() => setSelectedPickup(null)} style={{ background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}>
-                <X size={22} />
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <button
+                  onClick={() => handlePrintSinglePickup(selectedPickup)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '7px 12px',
+                    borderRadius: '10px',
+                    background: 'rgba(99, 102, 241, 0.14)',
+                    color: '#6366f1',
+                    border: '1px solid rgba(99, 102, 241, 0.3)',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Printer size={14} /> Printout
+                </button>
+                <button onClick={() => setSelectedPickup(null)} style={{ background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}>
+                  <X size={22} />
+                </button>
+              </div>
             </div>
 
             {/* OTP Types Breakdown */}
@@ -998,6 +1538,8 @@ const Pickups = () => {
           </div>
         </div>
       )}
+
+      <iframe ref={printIframeRef} style={{ display: 'none' }} title="Pickup Print Frame" />
     </div>
   );
 };

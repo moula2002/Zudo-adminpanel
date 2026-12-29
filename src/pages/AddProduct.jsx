@@ -3,6 +3,39 @@ import { useNavigate } from 'react-router-dom';
 import api, { uploadApi, clearApiCache } from '../utils/api';
 import { Package, ArrowLeft, Loader2, Image as ImageIcon, FileText, CheckCircle, Plus, Trash2, MapPin } from 'lucide-react';
 
+const extractSellerLocationIds = (sellerObj, allLocations = []) => {
+  if (!sellerObj || !Array.isArray(allLocations) || allLocations.length === 0) return [];
+  const matched = new Set();
+  const matchLocation = (entry) => {
+    if (!entry) return;
+    const rawId = typeof entry === 'object' ? (entry.locationId?._id || entry.locationId || entry._id) : entry;
+    const rawDb = typeof entry === 'object' ? (entry.dbName || entry.name || '') : '';
+    const rawCity = typeof entry === 'object' ? (entry.locationName || entry.city || '') : '';
+    const normDb = (v) => {
+      const s = String(v || '').trim().toLowerCase();
+      return s === 'zudo-bangalore' ? 'zudo-bengaluru' : s;
+    };
+    const found = allLocations.find((l) =>
+      (rawId && String(l._id) === String(rawId)) ||
+      (rawDb && (normDb(l.dbName || l.name) === normDb(rawDb))) ||
+      (rawCity && String(l.city || '').toLowerCase() === String(rawCity).toLowerCase())
+    );
+    if (found) matched.add(String(found._id));
+  };
+
+  if (Array.isArray(sellerObj?.assignedLocations) && sellerObj.assignedLocations.length > 0) {
+    sellerObj.assignedLocations.forEach(matchLocation);
+  }
+  if (matched.size === 0) {
+    matchLocation({
+      locationId: sellerObj?.locationId,
+      dbName: sellerObj?.dbName || sellerObj?.location?.dbName || sellerObj?.location?.name,
+      locationName: sellerObj?.locationName || sellerObj?.location?.city
+    });
+  }
+  return Array.from(matched);
+};
+
 const AddProduct = () => {
   const navigate = useNavigate();
   const storedLoc = localStorage.getItem('zudo_admin_location') || 'global';
@@ -73,9 +106,42 @@ const AddProduct = () => {
   const selectedCategory = categories.find(c => c._id === formData.categoryId);
   const subCategories = selectedCategory?.subCategories || [];
 
+  const activeBranchObj = !isGlobalMode
+    ? locations.find(l =>
+        String(l._id) === String(storedLoc) ||
+        String(l.dbName || '').toLowerCase() === String(storedLoc).toLowerCase() ||
+        String(l.name || '').toLowerCase() === String(storedLoc).toLowerCase() ||
+        String(l.city || '').toLowerCase() === String(storedLoc).toLowerCase()
+      )
+    : null;
+
+  const availableSellers = isGlobalMode
+    ? sellers
+    : sellers.filter((s) => {
+        if (!activeBranchObj) return true;
+        const assignedIds = extractSellerLocationIds(s, locations);
+        if (assignedIds.length === 0) return true;
+        return assignedIds.includes(String(activeBranchObj._id));
+      });
+
+  const selectedSellerObj = sellers.find(s => String(s._id) === String(formData.sellerId)) || null;
+  const sellerAssignedLocIds = selectedSellerObj ? extractSellerLocationIds(selectedSellerObj, locations) : [];
+  const allowedLocationsForForm = (isGlobalMode && sellerAssignedLocIds.length > 0)
+    ? locations.filter(l => sellerAssignedLocIds.includes(String(l._id)))
+    : locations;
+
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
+    if (name === 'sellerId' && isGlobalMode) {
+      if (!value) {
+        setSelectedLocationIds(locations.map(l => String(l._id)));
+      } else {
+        const chosen = sellers.find(s => String(s._id) === String(value));
+        const assignedIds = extractSellerLocationIds(chosen, locations);
+        setSelectedLocationIds(assignedIds.length > 0 ? assignedIds : locations.map(l => String(l._id)));
+      }
+    }
   };
 
   const handleFileChange = (e) => {
@@ -264,7 +330,7 @@ const AddProduct = () => {
               <label style={{ display: 'block', fontSize: '13px', color: 'var(--text-dim)', marginBottom: '8px', fontWeight: 500 }}>Assign Seller</label>
               <select name="sellerId" className="input-field" value={formData.sellerId} onChange={handleInputChange}>
                 <option value="">Select Seller (Optional)</option>
-                {sellers.map(seller => (
+                {availableSellers.map(seller => (
                   <option key={seller._id} value={seller._id}>{seller.storeName || seller.businessName || seller.name}</option>
                 ))}
               </select>
@@ -275,19 +341,28 @@ const AddProduct = () => {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
                 <label style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <MapPin size={15} color="#6366f1" /> Show Product in Branches *
+                  {sellerAssignedLocIds.length > 0 && (
+                    <span style={{ fontSize: '11px', fontWeight: 500, color: '#6366f1' }}>
+                      (Filtered to seller's assigned locations)
+                    </span>
+                  )}
                 </label>
                 <button
                   type="button"
-                  onClick={() => setSelectedLocationIds(
-                    selectedLocationIds.length === locations.length ? [] : locations.map(l => String(l._id))
-                  )}
+                  onClick={() => {
+                    const targetIds = allowedLocationsForForm.map(l => String(l._id));
+                    const allSelected = targetIds.length > 0 && targetIds.every(id => selectedLocationIds.includes(id));
+                    setSelectedLocationIds(allSelected ? [] : targetIds);
+                  }}
                   style={{ background: 'transparent', border: 'none', color: '#6366f1', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
                 >
-                  {selectedLocationIds.length === locations.length ? 'Clear All' : `Select All (${locations.length})`}
+                  {allowedLocationsForForm.length > 0 && allowedLocationsForForm.every(l => selectedLocationIds.includes(String(l._id)))
+                    ? 'Clear All'
+                    : `Select All (${allowedLocationsForForm.length})`}
                 </button>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                {locations.map(loc => {
+                {allowedLocationsForForm.map(loc => {
                   const idStr = String(loc._id);
                   const checked = selectedLocationIds.includes(idStr);
                   return (
