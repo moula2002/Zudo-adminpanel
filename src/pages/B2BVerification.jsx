@@ -1,5 +1,5 @@
 import toast from 'react-hot-toast';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import api, { getImageUrl } from '../utils/api';
 import * as XLSX from 'xlsx';
 import { getFullUrl } from '../utils/media_utils';
@@ -37,6 +37,9 @@ const B2BVerification = () => {
   const [phoneInput, setPhoneInput] = useState('');
   const [savingPhone, setSavingPhone] = useState(false);
 
+  const location = localStorage.getItem('zudo_admin_location') || localStorage.getItem('zudo_admin_db_name');
+  const headers = useMemo(() => location ? { 'x-location': location } : undefined, [location]);
+
   const getDisplayPhone = (user) => {
     return user?.phone || user?.mobile || user?.phoneNumber || user?.contactNumber || user?.savedAddresses?.find(a => a && a.phone)?.phone || user?.savedAddresses?.[0]?.phone || 'N/A';
   };
@@ -52,7 +55,7 @@ const B2BVerification = () => {
     if (!editingPhoneUser) return;
     setSavingPhone(true);
     try {
-      await api.put(`/auth/users/${editingPhoneUser._id}`, { phone: phoneInput.trim() });
+      await api.put(`/auth/users/${editingPhoneUser._id}`, { phone: phoneInput.trim() }, { headers });
       toast.success('Mobile number updated successfully!');
       setEditingPhoneUser(null);
       fetchPendingUsers();
@@ -63,36 +66,32 @@ const B2BVerification = () => {
     }
   };
 
-  useEffect(() => {
-    fetchPendingUsers();
-  }, []);
-
-  const fetchPendingUsers = async () => {
+  const fetchPendingUsers = useCallback(async (signal) => {
     setLoading(true);
     try {
-      const endpoint = activeTab === 'Pending' ? '/auth/b2b-pending' : '/auth/b2b-verified';
-      const { data } = await api.get(endpoint);
-      setPendingUsers(data);
-      
-      // Also fetch counts for tabs
+      const config = { headers, signal, skipCache: true };
       const [pendingRes, verifiedRes] = await Promise.all([
-        api.get('/auth/b2b-pending'),
-        api.get('/auth/b2b-verified')
+        api.get('/auth/b2b-pending', config),
+        api.get('/auth/b2b-verified', config)
       ]);
-      setCounts({
-        pending: pendingRes.data.length,
-        verified: verifiedRes.data.length
-      });
+      if (signal?.aborted) return;
+      setPendingUsers(activeTab === 'Pending' ? pendingRes.data : verifiedRes.data);
+      setCounts({ pending: pendingRes.data.length, verified: verifiedRes.data.length });
     } catch (err) {
-      console.error('Failed to fetch B2B users', err);
+      if (signal?.aborted) return;
+      setPendingUsers([]);
+      setCounts({ pending: 0, verified: 0 });
+      toast.error(err.response?.data?.message || 'Failed to load B2B applications');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  };
+  }, [activeTab, headers]);
 
   useEffect(() => {
-    fetchPendingUsers();
-  }, [activeTab]);
+    const controller = new AbortController();
+    fetchPendingUsers(controller.signal);
+    return () => controller.abort();
+  }, [fetchPendingUsers]);
 
   const openModal = (type, user) => {
     setModalState({ isOpen: true, type, user });
@@ -107,16 +106,16 @@ const B2BVerification = () => {
 
     try {
       if (type === 'verify') {
-        await api.put(`/auth/verify-b2b/${user._id}`);
+        await api.put(`/auth/verify-b2b/${user._id}`, undefined, { headers });
         setToastMessage('Business verified successfully! Notification sent.');
       } else if (type === 'reject') {
-        await api.put(`/auth/reject-b2b/${user._id}`);
+        await api.put(`/auth/reject-b2b/${user._id}`, undefined, { headers });
         setToastMessage('Business rejected successfully! Notification sent.');
       } else if (type === 'block') {
-        await api.put(`/auth/block-b2b/${user._id}`);
+        await api.put(`/auth/block-b2b/${user._id}`, undefined, { headers });
         setToastMessage('Business blocked successfully! Notification sent.');
       } else if (type === 'delete') {
-        await api.delete(`/auth/users/${user._id}`);
+        await api.delete(`/auth/users/${user._id}`, { headers });
         setToastMessage('Business deleted successfully!');
       }
       fetchPendingUsers();
