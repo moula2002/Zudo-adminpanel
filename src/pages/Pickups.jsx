@@ -803,7 +803,7 @@ const Pickups = () => {
       </div>
 
       {/* KPI Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))', gap: '14px' }}>
         {[
           { label: 'Ready for Pickup', val: stats.readyCount, icon: Clock, color: '#8b5cf6', sub: 'Packed & awaiting driver' },
           { label: 'Picked Up', val: stats.pickedUpCount, icon: CheckCircle2, color: '#10b981', sub: 'Collected from seller' },
@@ -1007,16 +1007,23 @@ const Pickups = () => {
           </div>
         ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '980px' }}>
+            <style>{`
+              .pickups-table th,
+              .pickups-table td {
+                white-space: normal !important;
+                word-break: break-word;
+              }
+            `}</style>
+            <table className="pickups-table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
               <thead>
                 <tr style={{ background: 'rgba(255, 255, 255, 0.03)', borderBottom: '1px solid var(--glass-border)' }}>
-                  <th style={{ padding: '15px 18px', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Order Ref</th>
-                  <th style={{ padding: '15px 18px', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Pickup Point (Seller & Address)</th>
-                  <th style={{ padding: '15px 18px', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Seller Pickup OTP</th>
-                  <th style={{ padding: '15px 18px', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Items</th>
-                  <th style={{ padding: '15px 18px', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Assigned Driver</th>
-                  <th style={{ padding: '15px 18px', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase' }}>Status</th>
-                  <th style={{ padding: '15px 18px', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', textAlign: 'right' }}>Actions</th>
+                  <th style={{ padding: '14px 12px', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', minWidth: '125px' }}>Order Ref</th>
+                  <th style={{ padding: '14px 12px', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', minWidth: '240px', maxWidth: '320px' }}>Pickup Point (Seller & Address)</th>
+                  <th style={{ padding: '14px 12px', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', minWidth: '120px' }}>Seller Pickup OTP</th>
+                  <th style={{ padding: '14px 12px', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', minWidth: '85px' }}>Items</th>
+                  <th style={{ padding: '14px 12px', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', minWidth: '130px' }}>Assigned Driver</th>
+                  <th style={{ padding: '14px 12px', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', minWidth: '115px' }}>Status</th>
+                  <th style={{ padding: '14px 12px', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', textAlign: 'right', minWidth: '175px' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -1027,7 +1034,7 @@ const Pickups = () => {
 
                   return (
                     <tr key={p._id} style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.04)' }}>
-                      <td style={{ padding: '16px 18px', verticalAlign: 'top' }}>
+                      <td style={{ padding: '14px 12px', verticalAlign: 'top' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <span style={{ fontWeight: 800, fontSize: '14px', color: 'var(--primary)' }}>#{p.orderRef}</span>
                           <span style={{
@@ -1051,21 +1058,21 @@ const Pickups = () => {
                         )}
                       </td>
 
-                      <td style={{ padding: '16px 18px', verticalAlign: 'top', maxWidth: '300px' }}>
+                      <td style={{ padding: '14px 12px', verticalAlign: 'top', maxWidth: '320px' }}>
                         {points.length === 0 ? (
                           <span style={{ color: 'var(--text-dim)', fontSize: '12px' }}>No pickup points</span>
                         ) : (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                             {points.map((pt, idx) => (
                               <div key={idx} style={{ fontSize: '12px' }}>
-                                <div style={{ fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                <div style={{ fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                                   <Store size={13} style={{ color: '#6366f1', flexShrink: 0 }} />
                                   <span>{pt.sellerName}</span>
                                   {pt.sellerPhone && (
                                     <span style={{ fontSize: '11px', fontWeight: 500, color: 'var(--text-dim)' }}>({pt.sellerPhone})</span>
                                   )}
                                 </div>
-                                <div style={{ color: 'var(--text-dim)', fontSize: '11px', marginTop: '2px', lineHeight: '1.4' }}>
+                                <div style={{ color: 'var(--text-dim)', fontSize: '11px', marginTop: '3px', lineHeight: '1.45', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
                                   {pt.pickupAddress}
                                   {pt.lat != null && pt.lng != null && (
                                     <a
@@ -1084,7 +1091,7 @@ const Pickups = () => {
                         )}
                       </td>
 
-                      <td style={{ padding: '16px 18px', verticalAlign: 'top' }}>
+                      <td style={{ padding: '14px 12px', verticalAlign: 'top' }}>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                           {points.length > 1 ? (
                             points.map((pt, i) => (
@@ -1125,14 +1132,14 @@ const Pickups = () => {
                         </div>
                       </td>
 
-                      <td style={{ padding: '16px 18px', verticalAlign: 'top', fontSize: '12px' }}>
-                        <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>{totalItemsCount} item(s)</div>
-                        <div style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '2px' }}>
+                      <td style={{ padding: '14px 12px', verticalAlign: 'top', fontSize: '12px' }}>
+                        <div style={{ fontWeight: 700, color: 'var(--text-main)', whiteSpace: 'nowrap' }}>{totalItemsCount} item(s)</div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '2px', whiteSpace: 'nowrap' }}>
                           ₹{Number(p.totalAmount || 0).toLocaleString('en-IN')}
                         </div>
                       </td>
 
-                      <td style={{ padding: '16px 18px', verticalAlign: 'top' }}>
+                      <td style={{ padding: '14px 12px', verticalAlign: 'top' }}>
                         {p.driverId ? (
                           <div style={{ fontSize: '12px' }}>
                             <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>{p.driverId.name}</div>
@@ -1165,7 +1172,7 @@ const Pickups = () => {
                         )}
                       </td>
 
-                      <td style={{ padding: '16px 18px', verticalAlign: 'top' }}>
+                      <td style={{ padding: '14px 12px', verticalAlign: 'top' }}>
                         <span style={{
                           padding: '4px 10px',
                           borderRadius: '8px',
@@ -1174,14 +1181,15 @@ const Pickups = () => {
                           background: badge.bg,
                           color: badge.color,
                           border: `1px solid ${badge.border}`,
-                          whiteSpace: 'nowrap'
+                          whiteSpace: 'nowrap',
+                          display: 'inline-block'
                         }}>
                           {p.orderStatus}
                         </span>
                       </td>
 
-                      <td style={{ padding: '16px 18px', verticalAlign: 'top', textAlign: 'right' }}>
-                        <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
+                      <td style={{ padding: '14px 12px', verticalAlign: 'top', textAlign: 'right' }}>
+                        <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
                           {['Pending', 'Confirmed', 'Accepted', 'Packed', 'Assigned'].includes(p.orderStatus) && (
                             <button
                               onClick={() => handleUpdatePickupStatus(p._id, 'Picked Up')}
