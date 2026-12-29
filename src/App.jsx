@@ -66,6 +66,7 @@ const Profile = lazyWithRetry(() => import('./pages/Profile'));
 const Sales = lazyWithRetry(() => import('./pages/Sales'));
 const Commissions = lazyWithRetry(() => import('./pages/Commissions'));
 const Coupons = lazyWithRetry(() => import('./pages/Coupons'));
+const DistrictDeliveryInfo = lazyWithRetry(() => import('./pages/DistrictDeliveryInfo'));
 const Reports = lazyWithRetry(() => import('./pages/Reports'));
 const Invoices = lazyWithRetry(() => import('./pages/Invoices'));
 const Settings = lazyWithRetry(() => import('./pages/Settings'));
@@ -103,6 +104,7 @@ function App() {
                           <Route path="/" element={<Dashboard />} />
                           <Route path="/orders" element={<Orders />} />
                           <Route path="/delivery-charges" element={<DeliveryCharges />} />
+                          <Route path="/district-delivery-info" element={<DistrictDeliveryInfo />} />
                           <Route path="/pickups" element={<Pickups />} />
                           <Route path="/invoices" element={<Invoices />} />
                           <Route path="/reports" element={<Reports />} />
