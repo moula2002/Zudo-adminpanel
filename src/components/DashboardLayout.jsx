@@ -666,8 +666,9 @@ const DashboardLayout = ({ children }) => {
         padding: isMobile ? '14px' : '32px',
         minWidth: 0,
         maxWidth: '100%',
-        overflowX: 'hidden',
+        overflowX: 'clip',
         boxSizing: 'border-box',
+        scrollBehavior: 'smooth',
         transition: 'margin-left 0.3s, padding 0.3s'
       }}>
         <header style={{

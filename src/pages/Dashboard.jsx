@@ -38,19 +38,8 @@ const StatCard = ({ title, value, subValue, icon: Icon, color, bgTint, borderTin
         border: `1px solid ${borderTint || `${color}30`}`,
         borderTop: `3px solid ${color}`,
         boxShadow: `0 8px 24px -10px ${color}33`,
-        transition: 'transform 0.2s ease, box-shadow 0.2s ease'
-      }}
-      onMouseEnter={(e) => {
-        if (isClickable) {
-          e.currentTarget.style.transform = 'translateY(-3px)';
-          e.currentTarget.style.boxShadow = `0 14px 28px -10px ${color}55`;
-        }
-      }}
-      onMouseLeave={(e) => {
-        if (isClickable) {
-          e.currentTarget.style.transform = 'none';
-          e.currentTarget.style.boxShadow = `0 8px 24px -10px ${color}33`;
-        }
+        willChange: isClickable ? 'transform' : 'auto',
+        transition: 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease'
       }}
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '14px' }}>
@@ -283,7 +272,7 @@ const Dashboard = () => {
   });
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', scrollBehavior: 'smooth', contain: 'layout style' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
         <div>
           <h1 style={{ fontSize: '28px', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
@@ -557,7 +546,7 @@ const Dashboard = () => {
                     formatter={(val) => [`₹${Number(val || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`, 'Revenue']}
                     contentStyle={{ background: 'var(--bg-sidebar)', border: '1px solid var(--glass-border)', borderRadius: '12px' }}
                   />
-                  <Area type="monotone" dataKey="revenue" stroke="#6366f1" strokeWidth={3} fill="url(#revenueAreaFill)" dot={{ fill: '#6366f1', strokeWidth: 2, r: 4 }} />
+                  <Area type="monotone" dataKey="revenue" stroke="#6366f1" strokeWidth={3} fill="url(#revenueAreaFill)" dot={{ fill: '#6366f1', strokeWidth: 2, r: 4 }} isAnimationActive={false} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -585,7 +574,7 @@ const Dashboard = () => {
                 <div style={{ height: '210px', width: '100%', minHeight: '210px' }}>
                   <ResponsiveContainer width="100%" height={210} debounce={100} minWidth={0}>
                     <PieChart>
-                      <Pie data={chartData} cx="50%" cy="50%" innerRadius={55} outerRadius={78} paddingAngle={4} dataKey="value">
+                      <Pie data={chartData} cx="50%" cy="50%" innerRadius={55} outerRadius={78} paddingAngle={4} dataKey="value" isAnimationActive={false}>
                         {chartData.map((entry, index) => <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />)}
                       </Pie>
                       <Tooltip formatter={(val) => [`₹${Number(val || 0).toLocaleString('en-IN')}`, 'Sales']} />
