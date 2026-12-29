@@ -367,14 +367,14 @@ const DashboardLayout = ({ children }) => {
         flexDirection: 'column',
         position: 'fixed',
         height: isMobile ? '100vh' : 'calc(100vh - 32px)',
-        zIndex: isMobile ? 9999 : 10,
+        zIndex: isMobile ? 9999 : 30,
         top: isMobile ? 0 : '16px',
         left: isMobile ? 0 : '16px',
         bottom: isMobile ? 0 : '16px',
         borderRadius: isMobile ? '0 24px 24px 0' : '16px',
         transform: isMobile ? (sidebarOpen ? 'translateX(0)' : 'translateX(-110%)') : 'none',
         transition: 'width 0.3s cubic-bezier(0.4, 0, 0.2, 1), padding 0.3s ease, transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), margin 0.3s, height 0.3s, border-radius 0.3s',
-        overflow: 'hidden',
+        overflow: 'visible',
         boxSizing: 'border-box',
         background: isMobile ? (theme === 'dark' ? '#0f172a' : '#ffffff') : 'var(--glass-bg)',
         backdropFilter: 'blur(16px)',
@@ -382,6 +382,43 @@ const DashboardLayout = ({ children }) => {
         border: '1px solid var(--glass-border)',
         boxShadow: isMobile && sidebarOpen ? '0 20px 40px rgba(0,0,0,0.35)' : 'none'
       }}>
+        {!isMobile && (
+          <button
+            type="button"
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+            onClick={handleToggleSidebar}
+            style={{
+              position: 'absolute',
+              right: '-16px',
+              top: '50%',
+              transform: 'translateY(-50%)',
+              width: '32px',
+              height: '44px',
+              padding: 0,
+              borderRadius: '9999px',
+              border: theme === 'dark' ? '1px solid rgba(129, 140, 248, 0.35)' : '1px solid rgba(99, 102, 241, 0.25)',
+              background: theme === 'dark' ? '#1e293b' : '#ffffff',
+              color: '#6366f1',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              boxShadow: '0 4px 14px rgba(15, 23, 42, 0.14)',
+              zIndex: 40,
+              transition: 'background-color 0.2s ease, box-shadow 0.2s ease'
+            }}
+          >
+            <ChevronRight
+              size={18}
+              style={{
+                transition: 'transform 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
+                transform: sidebarCollapsed ? 'rotate(0deg)' : 'rotate(180deg)'
+              }}
+            />
+          </button>
+        )}
+        <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
         <div style={{
           padding: isSidebarCollapsed ? '4px 0 18px' : '4px 12px 20px',
           display: 'flex',
@@ -700,6 +737,7 @@ const DashboardLayout = ({ children }) => {
             </button>
           </div>
         </div>
+        </div>
       </aside>
 
       {/* Main Content */}
@@ -731,38 +769,40 @@ const DashboardLayout = ({ children }) => {
             width: isMobile ? '100%' : 'auto'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-              <button
-                type="button"
-                aria-label={isMobile ? (sidebarOpen ? 'Close navigation menu' : 'Open navigation menu') : (sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar')}
-                title={isMobile ? (sidebarOpen ? 'Close Menu' : 'Open Menu') : (sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar')}
-                onClick={handleToggleSidebar}
-                style={{
-                  width: '42px',
-                  height: '42px',
-                  minWidth: '42px',
-                  minHeight: '42px',
-                  padding: 0,
-                  borderRadius: '12px',
-                  border: '1px solid var(--glass-border)',
-                  background: 'var(--card-bg)',
-                  color: 'var(--text-main)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
-                  flexShrink: 0,
-                  transition: 'transform 0.2s ease, background-color 0.2s ease'
-                }}
-              >
-                <ChevronRight
-                  size={20}
+              {isMobile && (
+                <button
+                  type="button"
+                  aria-label={sidebarOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                  title={sidebarOpen ? 'Close Menu' : 'Open Menu'}
+                  onClick={handleToggleSidebar}
                   style={{
-                    transition: 'transform 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
-                    transform: (isMobile ? sidebarOpen : !sidebarCollapsed) ? 'rotate(180deg)' : 'rotate(0deg)'
+                    width: '42px',
+                    height: '42px',
+                    minWidth: '42px',
+                    minHeight: '42px',
+                    padding: 0,
+                    borderRadius: '12px',
+                    border: '1px solid var(--glass-border)',
+                    background: 'var(--card-bg)',
+                    color: 'var(--text-main)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
+                    flexShrink: 0,
+                    transition: 'transform 0.2s ease, background-color 0.2s ease'
                   }}
-                />
-              </button>
+                >
+                  <ChevronRight
+                    size={20}
+                    style={{
+                      transition: 'transform 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
+                      transform: sidebarOpen ? 'rotate(180deg)' : 'rotate(0deg)'
+                    }}
+                  />
+                </button>
+              )}
               <h2 style={{
                 fontSize: isMobile ? '20px' : '24px',
                 fontWeight: 700,
