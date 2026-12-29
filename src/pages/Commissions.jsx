@@ -34,6 +34,20 @@ const SUPPORTED_COMMISSION_UNITS = [
 
 const COMMON_UNITS = ['kg', 'g', 'ton', 'ltr', 'pcs', 'tin', 'bag', 'ml'];
 
+const normalizeCommissionUnit = (u) => {
+  if (!u || typeof u !== 'string') return '';
+  const clean = u.trim().toLowerCase();
+  if (clean === 'kgs' || clean === 'kilogram' || clean === 'kilograms') return 'kg';
+  if (clean === 'gms' || clean === 'gm' || clean === 'gram' || clean === 'grams') return 'g';
+  if (clean === 'ltrs' || clean === 'liter' || clean === 'litre' || clean === 'liters' || clean === 'litres') return 'ltr';
+  if (clean === 'mls' || clean === 'milliliter' || clean === 'millilitre') return 'ml';
+  if (clean === 'pieces' || clean === 'piece' || clean === 'pkts' || clean === 'pkt') return 'pcs';
+  if (clean === 'tons' || clean === 'tonne' || clean === 'tonnes') return 'ton';
+  if (clean === 'tins') return 'tin';
+  if (clean === 'bags') return 'bag';
+  return clean;
+};
+
 const Commissions = () => {
   const currentAdmin = JSON.parse(localStorage.getItem('zudo_admin_user') || '{}');
   const rawStoredLoc = localStorage.getItem('zudo_admin_location') || currentAdmin.locationId || 'global';
@@ -391,6 +405,7 @@ const Commissions = () => {
     );
     const initialPins = selectedPincodes.length > 0 ? [...selectedPincodes] : existingRulePins;
     setSelectedCategory(category);
+    setModalBranchAllRules([]);
     setModalSelectedPincodes(initialPins);
     setModalPincodeSearch('');
     setCommissionsList(
@@ -452,7 +467,7 @@ const Commissions = () => {
           const next = [...prev];
           existingForPin.forEach(rule => {
             const exists = next.some(
-              r => String(r.unit).trim().toLowerCase() === String(rule.unit).trim().toLowerCase() && r.pincode === clean
+              r => normalizeCommissionUnit(r.unit) === normalizeCommissionUnit(rule.unit) && r.pincode === clean
             );
             if (!exists) next.push(rule);
           });
@@ -472,7 +487,7 @@ const Commissions = () => {
         const next = [...prev];
         modalBranchAllRules.forEach(rule => {
           const exists = next.some(
-            r => String(r.unit).trim().toLowerCase() === String(rule.unit).trim().toLowerCase() && r.pincode === rule.pincode
+            r => normalizeCommissionUnit(r.unit) === normalizeCommissionUnit(rule.unit) && r.pincode === rule.pincode
           );
           if (!exists && nextPins.includes(rule.pincode)) next.push(rule);
         });
@@ -483,6 +498,7 @@ const Commissions = () => {
 
   const handleAddRule = (overwriteExisting = false) => {
     const unitName = (newRule.unit === 'custom' ? customUnit : newRule.unit).trim();
+    const normUnit = normalizeCommissionUnit(unitName);
     if (!unitName) {
       toast.error('Please enter a valid unit name');
       return;
@@ -503,15 +519,16 @@ const Commissions = () => {
     const nextList = [...commissionsList];
     let addedCount = 0;
     let updatedCount = 0;
+    const duplicatePins = [];
 
     targetPins.forEach(pin => {
       const idx = nextList.findIndex(r =>
-        String(r.unit || '').trim().toLowerCase() === unitName.toLowerCase() &&
+        normalizeCommissionUnit(r.unit) === normUnit &&
         String(r.pincode || '').trim().toLowerCase() === pin.toLowerCase()
       );
       if (idx === -1) {
         nextList.push({
-          unit: unitName,
+          unit: normUnit || unitName,
           commissionType: newRule.commissionType,
           commissionValue: val,
           pincode: pin
@@ -520,15 +537,18 @@ const Commissions = () => {
       } else if (overwriteExisting) {
         nextList[idx] = {
           ...nextList[idx],
+          unit: normUnit || unitName,
           commissionType: newRule.commissionType,
           commissionValue: val
         };
         updatedCount++;
+      } else {
+        duplicatePins.push(pin);
       }
     });
 
     if (addedCount === 0 && updatedCount === 0) {
-      toast.error(`Rule for unit "${unitName}" already exists on the selected pincode(s).`);
+      toast.error(`Duplicate pincode rule: "${unitName.toUpperCase()}" already exists for ${duplicatePins.join(', ')} in "${selectedCategory?.name || 'this category'}".`);
       return;
     }
 
@@ -551,7 +571,7 @@ const Commissions = () => {
     if (!targetRule) return;
     if (window.confirm(`Are you sure you want to delete the commission rule for "${targetRule.unit}" (${targetRule.pincode})?`)) {
       setCommissionsList(prev => prev.filter(r =>
-        !(String(r.unit || '').trim().toLowerCase() === String(targetRule.unit || '').trim().toLowerCase() &&
+        !(normalizeCommissionUnit(r.unit) === normalizeCommissionUnit(targetRule.unit) &&
           String(r.pincode || '').trim().toLowerCase() === String(targetRule.pincode || '').trim().toLowerCase())
       ));
       toast.success(`Removed "${targetRule.unit}" (${targetRule.pincode}). Click "Save Commission Settings" to apply.`);
@@ -560,6 +580,7 @@ const Commissions = () => {
 
   const handleUpdateRule = () => {
     const unitName = (newRule.unit === 'custom' ? customUnit : newRule.unit).trim();
+    const normUnit = normalizeCommissionUnit(unitName);
     const val = parseFloat(newRule.commissionValue);
     if (isNaN(val) || val < 0) {
       toast.error('Please enter a valid commission value to update');
@@ -567,10 +588,11 @@ const Commissions = () => {
     }
     const targetPinSet = new Set(modalSelectedPincodes);
     setCommissionsList(prev => prev.map(r => {
-      if (String(r.unit || '').trim().toLowerCase() === unitName.toLowerCase() &&
+      if (normalizeCommissionUnit(r.unit) === normUnit &&
           targetPinSet.has(String(r.pincode || '').trim())) {
         return {
           ...r,
+          unit: normUnit || unitName,
           commissionType: newRule.commissionType,
           commissionValue: val
         };
@@ -582,15 +604,16 @@ const Commissions = () => {
 
   const handleDeleteMatchingUnitAcrossModalPins = () => {
     const unitName = (newRule.unit === 'custom' ? customUnit : newRule.unit).trim();
+    const normUnit = normalizeCommissionUnit(unitName);
     const targetPinSet = new Set(modalSelectedPincodes);
     const matches = commissionsList.filter(r =>
-      String(r.unit || '').trim().toLowerCase() === unitName.toLowerCase() &&
+      normalizeCommissionUnit(r.unit) === normUnit &&
       targetPinSet.has(String(r.pincode || '').trim())
     );
     if (matches.length === 0) return;
     if (window.confirm(`Remove "${unitName}" commission rule from ${matches.length} selected pincode(s)?`)) {
       setCommissionsList(prev => prev.filter(r =>
-        !(String(r.unit || '').trim().toLowerCase() === unitName.toLowerCase() &&
+        !(normalizeCommissionUnit(r.unit) === normUnit &&
           targetPinSet.has(String(r.pincode || '').trim()))
       ));
       toast.success(`Removed "${unitName}" from ${matches.length} pincode(s). Click "Save Commission Settings" to apply.`);
@@ -670,6 +693,15 @@ const Commissions = () => {
     }
     const targetPinSet = new Set(modalSelectedPincodes);
     const rulesToSave = commissionsList.filter(r => targetPinSet.has(String(r.pincode || '').trim()));
+    const seenKeys = new Set();
+    for (const r of rulesToSave) {
+      const key = `${normalizeCommissionUnit(r.unit)}:::${String(r.pincode || '').trim()}`;
+      if (seenKeys.has(key)) {
+        toast.error(`Duplicate pincode rule detected for ${r.pincode} (${r.unit}) inside "${selectedCategory?.name || 'this category'}".`);
+        return;
+      }
+      seenKeys.add(key);
+    }
 
     setSubmitting(true);
     try {
@@ -1306,8 +1338,9 @@ const Commissions = () => {
         const modalPinSet = new Set(modalSelectedPincodes);
         const visibleModalRules = commissionsList.filter(r => modalPinSet.has(String(r.pincode || '').trim()));
         const selectedUnitName = (newRule.unit === 'custom' ? customUnit : newRule.unit).trim();
+        const normalizedSelectedUnit = normalizeCommissionUnit(selectedUnitName);
         const existingMatchesForUnit = selectedUnitName
-          ? visibleModalRules.filter(r => String(r.unit || '').trim().toLowerCase() === selectedUnitName.toLowerCase())
+          ? visibleModalRules.filter(r => normalizeCommissionUnit(r.unit) === normalizedSelectedUnit)
           : [];
         const existingMatchPins = new Set(existingMatchesForUnit.map(r => String(r.pincode || '').trim()));
         const missingMatchPins = modalSelectedPincodes.filter(p => !existingMatchPins.has(p));
