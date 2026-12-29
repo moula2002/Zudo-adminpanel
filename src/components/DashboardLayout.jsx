@@ -755,7 +755,13 @@ const DashboardLayout = ({ children }) => {
                   transition: 'transform 0.2s ease, background-color 0.2s ease'
                 }}
               >
-                <Menu size={20} />
+                <ChevronRight
+                  size={20}
+                  style={{
+                    transition: 'transform 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
+                    transform: (isMobile ? sidebarOpen : !sidebarCollapsed) ? 'rotate(180deg)' : 'rotate(0deg)'
+                  }}
+                />
               </button>
               <h2 style={{
                 fontSize: isMobile ? '20px' : '24px',
