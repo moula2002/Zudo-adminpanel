@@ -13,30 +13,17 @@ import {
   AlertCircle,
   Loader2,
   Search,
-  Plus,
   X,
-  Info,
 } from 'lucide-react';
 
-const DEFAULT_DELIVERY_DAYS = [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
-];
-
 const DistrictDeliveryInfo = () => {
-  const [days, setDays] = useState(DEFAULT_DELIVERY_DAYS);
   const [locations, setLocations] = useState([]);
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  // Step 1 -> Step 2 -> Step 3 -> Step 4 workflow state
-  const [selectedDay, setSelectedDay] = useState('');
+  // Manual Delivery Day text input -> District/Location -> Delivery Info text
+  const [deliveryDayText, setDeliveryDayText] = useState('');
   const [selectedLocationId, setSelectedLocationId] = useState('');
   const [deliveryInfoText, setDeliveryInfoText] = useState('');
   const [isActive, setIsActive] = useState(true);
@@ -69,16 +56,10 @@ const DistrictDeliveryInfo = () => {
     if (!silent) setLoading(true);
     try {
       clearApiCache('/district-delivery-info');
-      const [daysRes, locRes, infoRes] = await Promise.all([
-        api.get('/district-delivery-info/days').catch(() => ({ data: { days: DEFAULT_DELIVERY_DAYS } })),
+      const [locRes, infoRes] = await Promise.all([
         api.get('/locations/active').catch(() => api.get('/locations')),
         api.get('/district-delivery-info?includeInactive=true'),
       ]);
-
-      const fetchedDays = Array.isArray(daysRes?.data?.days) && daysRes.data.days.length > 0
-        ? daysRes.data.days
-        : DEFAULT_DELIVERY_DAYS;
-      setDays(fetchedDays);
 
       let activeLocations = Array.isArray(locRes?.data)
         ? locRes.data
@@ -106,30 +87,43 @@ const DistrictDeliveryInfo = () => {
     fetchInitialData();
   }, []);
 
-  // Map existing records for fast lookup by `${deliveryDay}::${locationId}`
+  // Fast case-insensitive lookup by `${normalizedDay}::${locationId}`
   const recordByDayAndLocation = useMemo(() => {
     const map = new Map();
     records.forEach((rec) => {
       if (rec?.deliveryDay && rec?.locationId) {
-        map.set(`${rec.deliveryDay}::${String(rec.locationId)}`, rec);
+        const keyDay = String(rec.deliveryDay).replace(/\s+/g, ' ').trim().toLowerCase();
+        map.set(`${keyDay}::${String(rec.locationId)}`, rec);
       }
     });
     return map;
   }, [records]);
 
-  // Count configured locations per delivery day
-  const countByDay = useMemo(() => {
+  // Count saved records per location
+  const countByLocation = useMemo(() => {
     const counts = {};
-    days.forEach((d) => {
-      counts[d] = 0;
-    });
     records.forEach((rec) => {
-      if (rec?.deliveryDay) {
-        counts[rec.deliveryDay] = (counts[rec.deliveryDay] || 0) + 1;
+      if (rec?.locationId) {
+        const locKey = String(rec.locationId);
+        counts[locKey] = (counts[locKey] || 0) + 1;
       }
     });
     return counts;
-  }, [days, records]);
+  }, [records]);
+
+  // Dynamic unique list of delivery days saved across records for filter dropdown
+  const availableSavedDays = useMemo(() => {
+    const seen = new Set();
+    const list = [];
+    records.forEach((rec) => {
+      const d = String(rec?.deliveryDay || '').trim();
+      if (d && !seen.has(d)) {
+        seen.add(d);
+        list.push(d);
+      }
+    });
+    return list;
+  }, [records]);
 
   const selectedLocationObj = useMemo(
     () => locations.find((l) => String(l._id) === String(selectedLocationId)) || null,
@@ -161,49 +155,35 @@ const DistrictDeliveryInfo = () => {
     });
   }, [records, listDayFilter, listLocationFilter, listSearch]);
 
-  const handleSelectDay = (day) => {
-    setSelectedDay(day);
-    // If a location is already selected, sync with any existing rule for the new day
-    if (selectedLocationId) {
-      const existing = recordByDayAndLocation.get(`${day}::${selectedLocationId}`);
-      if (existing) {
-        setEditingRecordId(existing._id);
-        setDeliveryInfoText(existing.deliveryInfo || '');
-        setIsActive(existing.isActive !== false);
-      } else {
-        setEditingRecordId(null);
-        setDeliveryInfoText('');
-        setIsActive(true);
-      }
-    }
-  };
+  const normalizedTypedDay = deliveryDayText.replace(/\s+/g, ' ').trim();
+  const existingRuleForSelection = useMemo(() => {
+    if (!normalizedTypedDay || !selectedLocationId) return null;
+    return recordByDayAndLocation.get(`${normalizedTypedDay.toLowerCase()}::${selectedLocationId}`) || null;
+  }, [normalizedTypedDay, selectedLocationId, recordByDayAndLocation]);
 
   const handleSelectLocation = (locId) => {
     const idStr = String(locId);
     setSelectedLocationId(idStr);
-    if (selectedDay) {
-      const existing = recordByDayAndLocation.get(`${selectedDay}::${idStr}`);
+    if (!editingRecordId && normalizedTypedDay) {
+      const existing = recordByDayAndLocation.get(`${normalizedTypedDay.toLowerCase()}::${idStr}`);
       if (existing) {
         setEditingRecordId(existing._id);
         setDeliveryInfoText(existing.deliveryInfo || '');
         setIsActive(existing.isActive !== false);
-      } else {
-        setEditingRecordId(null);
-        setDeliveryInfoText('');
-        setIsActive(true);
       }
     }
   };
 
-  const handleResetSelection = () => {
+  const handleClearForm = () => {
+    setDeliveryDayText('');
     setSelectedLocationId('');
-    setEditingRecordId(null);
     setDeliveryInfoText('');
     setIsActive(true);
+    setEditingRecordId(null);
   };
 
   const handleEditRecord = (rec) => {
-    setSelectedDay(rec.deliveryDay);
+    setDeliveryDayText(rec.deliveryDay || '');
     setSelectedLocationId(String(rec.locationId));
     setEditingRecordId(rec._id);
     setDeliveryInfoText(rec.deliveryInfo || '');
@@ -215,32 +195,34 @@ const DistrictDeliveryInfo = () => {
 
   const handleSave = async (e) => {
     e.preventDefault();
-    if (!selectedDay) {
-      toast.error('Please select a delivery day first (Step 1).');
+    const cleanedDay = deliveryDayText.replace(/\s+/g, ' ').trim();
+    if (!cleanedDay) {
+      toast.error('Please enter a delivery day / schedule.');
       return;
     }
     if (!selectedLocationId) {
-      toast.error('Please select a district / location (Step 2).');
+      toast.error('Please select a district / location.');
       return;
     }
     const trimmedInfo = deliveryInfoText.trim();
     if (!trimmedInfo) {
-      toast.error('Please enter the delivery information text (Step 3).');
+      toast.error('Please enter the delivery information text.');
       return;
     }
 
     setSaving(true);
     try {
       const payload = {
-        deliveryDay: selectedDay,
+        deliveryDay: cleanedDay,
         locationId: selectedLocationId,
         deliveryInfo: trimmedInfo,
         isActive,
       };
 
+      const targetId = editingRecordId || existingRuleForSelection?._id || null;
       let res;
-      if (editingRecordId) {
-        res = await api.put(`/district-delivery-info/${editingRecordId}`, payload);
+      if (targetId) {
+        res = await api.put(`/district-delivery-info/${targetId}`, payload);
       } else {
         res = await api.post('/district-delivery-info', payload);
       }
@@ -249,7 +231,6 @@ const DistrictDeliveryInfo = () => {
       clearApiCache('/district-delivery-info');
       await fetchInitialData(true);
 
-      // Update editingRecordId to the newly saved/updated record
       const savedItem = res?.data?.item;
       if (savedItem?._id) {
         setEditingRecordId(savedItem._id);
@@ -282,11 +263,6 @@ const DistrictDeliveryInfo = () => {
       setDeletingId(null);
     }
   };
-
-  const existingRuleForSelection =
-    selectedDay && selectedLocationId
-      ? recordByDayAndLocation.get(`${selectedDay}::${selectedLocationId}`)
-      : null;
 
   return (
     <div style={{ padding: '4px 0 40px', maxWidth: '1400px', margin: '0 auto' }}>
@@ -322,7 +298,7 @@ const DistrictDeliveryInfo = () => {
                 District-Wise Delivery Management
               </h1>
               <p style={{ fontSize: '0.875rem', color: 'var(--text-dim)', margin: '4px 0 0' }}>
-                Configure custom delivery notices per delivery day and district/location for customer visibility.
+                Enter delivery day schedule manually and configure district-wise delivery information for customers.
               </p>
             </div>
           </div>
@@ -366,314 +342,53 @@ const DistrictDeliveryInfo = () => {
         >
           <Loader2 size={32} className="animate-spin" style={{ color: 'var(--primary)' }} />
           <p style={{ color: 'var(--text-dim)', fontWeight: 600, margin: 0 }}>
-            Loading delivery days and districts...
+            Loading districts and delivery records...
           </p>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
           {/* Workflow Card */}
-          <div
+          <form
             ref={formCardRef}
+            onSubmit={handleSave}
             className="glass-card"
             style={{
               padding: '24px',
               borderRadius: '20px',
               border: '1px solid var(--glass-border)',
               background: 'var(--card-bg)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '24px',
             }}
           >
-            {/* Step 1: Select Delivery Day */}
-            <div style={{ marginBottom: '24px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
-                <span
-                  style={{
-                    padding: '4px 10px',
-                    borderRadius: '999px',
-                    background: 'var(--primary)',
-                    color: '#fff',
-                    fontSize: '11px',
-                    fontWeight: 800,
-                    letterSpacing: '0.04em',
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  Step 1
-                </span>
-                <h2 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-                  Select Delivery Day
-                </h2>
-              </div>
-
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-                {days.map((day) => {
-                  const isSelected = selectedDay === day;
-                  const count = countByDay[day] || 0;
-                  return (
-                    <button
-                      key={day}
-                      type="button"
-                      onClick={() => handleSelectDay(day)}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        padding: '10px 16px',
-                        borderRadius: '14px',
-                        border: isSelected
-                          ? '2px solid var(--primary)'
-                          : '1px solid var(--glass-border)',
-                        background: isSelected
-                          ? 'var(--primary)'
-                          : 'rgba(108, 93, 211, 0.05)',
-                        color: isSelected ? '#ffffff' : 'var(--text-main)',
-                        fontWeight: 700,
-                        fontSize: '0.875rem',
-                        cursor: 'pointer',
-                        transition: 'all 0.2s ease',
-                      }}
-                    >
-                      <CalendarDays size={15} />
-                      <span>{day}</span>
-                      <span
-                        style={{
-                          padding: '2px 7px',
-                          borderRadius: '999px',
-                          fontSize: '11px',
-                          fontWeight: 700,
-                          background: isSelected
-                            ? 'rgba(255, 255, 255, 0.22)'
-                            : 'rgba(108, 93, 211, 0.12)',
-                          color: isSelected ? '#ffffff' : 'var(--primary)',
-                        }}
-                      >
-                        {count}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Step 2: Show Locations once a Delivery Day is Selected */}
-            {!selectedDay ? (
-              <div
-                style={{
-                  padding: '24px',
-                  borderRadius: '16px',
-                  border: '1px dashed var(--glass-border)',
-                  background: 'rgba(108, 93, 211, 0.03)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '12px',
-                  color: 'var(--text-dim)',
-                }}
-              >
-                <Info size={20} style={{ color: 'var(--primary)', flexShrink: 0 }} />
-                <span style={{ fontSize: '0.9rem', fontWeight: 500 }}>
-                  Select a delivery day above to view all configured locations/districts and add or update delivery information.
-                </span>
-              </div>
-            ) : (
-              <div style={{ marginBottom: '24px', paddingTop: '18px', borderTop: '1px solid var(--glass-border)' }}>
-                <div
-                  style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: '12px',
-                    marginBottom: '14px',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <span
-                      style={{
-                        padding: '4px 10px',
-                        borderRadius: '999px',
-                        background: 'var(--primary)',
-                        color: '#fff',
-                        fontSize: '11px',
-                        fontWeight: 800,
-                        letterSpacing: '0.04em',
-                        textTransform: 'uppercase',
-                      }}
-                    >
-                      Step 2
-                    </span>
-                    <h2 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-                      Select District / Location for <span style={{ color: 'var(--primary)' }}>{selectedDay}</span>
-                    </h2>
-                  </div>
-
-                  <div style={{ position: 'relative', minWidth: '220px' }}>
-                    <Search
-                      size={15}
-                      style={{
-                        position: 'absolute',
-                        left: '12px',
-                        top: '50%',
-                        transform: 'translateY(-50%)',
-                        color: 'var(--text-dim)',
-                      }}
-                    />
-                    <input
-                      type="text"
-                      className="input-field"
-                      placeholder="Filter locations..."
-                      value={locationSearch}
-                      onChange={(e) => setLocationSearch(e.target.value)}
-                      style={{ paddingLeft: '36px', height: '38px', fontSize: '0.85rem' }}
-                    />
-                  </div>
+            {/* Step 1: Manual Delivery Day Input */}
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '12px', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <span
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '999px',
+                      background: 'var(--primary)',
+                      color: '#fff',
+                      fontSize: '11px',
+                      fontWeight: 800,
+                      letterSpacing: '0.04em',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    Step 1
+                  </span>
+                  <h2 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
+                    Delivery Day / Schedule
+                  </h2>
                 </div>
 
-                {filteredSelectableLocations.length === 0 ? (
-                  <div
-                    style={{
-                      padding: '20px',
-                      borderRadius: '14px',
-                      border: '1px dashed var(--glass-border)',
-                      color: 'var(--text-dim)',
-                      fontSize: '0.875rem',
-                    }}
-                  >
-                    No active locations found. Please configure locations first in the Locations page.
-                  </div>
-                ) : (
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-                      gap: '12px',
-                    }}
-                  >
-                    {filteredSelectableLocations.map((loc) => {
-                      const locIdStr = String(loc._id);
-                      const isLocSelected = String(selectedLocationId) === locIdStr;
-                      const configured = recordByDayAndLocation.get(`${selectedDay}::${locIdStr}`);
-                      return (
-                        <button
-                          key={locIdStr}
-                          type="button"
-                          onClick={() => handleSelectLocation(locIdStr)}
-                          style={{
-                            textAlign: 'left',
-                            padding: '14px',
-                            borderRadius: '14px',
-                            border: isLocSelected
-                              ? '2px solid var(--primary)'
-                              : '1px solid var(--glass-border)',
-                            background: isLocSelected
-                              ? 'rgba(108, 93, 211, 0.12)'
-                              : 'var(--card-bg)',
-                            cursor: 'pointer',
-                            transition: 'all 0.2s ease',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: '6px',
-                          }}
-                        >
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700, color: 'var(--text-main)', fontSize: '0.92rem' }}>
-                              <MapPin size={15} style={{ color: isLocSelected ? 'var(--primary)' : 'var(--text-dim)', flexShrink: 0 }} />
-                              {loc.city || loc.name}
-                            </span>
-                            {configured ? (
-                              <span
-                                style={{
-                                  fontSize: '10px',
-                                  fontWeight: 800,
-                                  padding: '2px 8px',
-                                  borderRadius: '999px',
-                                  background: configured.isActive === false ? 'rgba(245, 158, 11, 0.15)' : 'rgba(16, 185, 129, 0.15)',
-                                  color: configured.isActive === false ? '#d97706' : '#059669',
-                                  textTransform: 'uppercase',
-                                }}
-                              >
-                                {configured.isActive === false ? 'Inactive' : 'Saved'}
-                              </span>
-                            ) : (
-                              <span
-                                style={{
-                                  fontSize: '10px',
-                                  fontWeight: 700,
-                                  padding: '2px 8px',
-                                  borderRadius: '999px',
-                                  background: 'rgba(148, 163, 184, 0.15)',
-                                  color: 'var(--text-dim)',
-                                  textTransform: 'uppercase',
-                                }}
-                              >
-                                Empty
-                              </span>
-                            )}
-                          </div>
-                          {loc.state && (
-                            <span style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>
-                              {loc.state}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Step 3: Delivery Information Input & Save/Update */}
-            {selectedDay && selectedLocationId && (
-              <form
-                onSubmit={handleSave}
-                style={{
-                  paddingTop: '18px',
-                  borderTop: '1px solid var(--glass-border)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '16px',
-                }}
-              >
-                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                    <span
-                      style={{
-                        padding: '4px 10px',
-                        borderRadius: '999px',
-                        background: 'var(--primary)',
-                        color: '#fff',
-                        fontSize: '11px',
-                        fontWeight: 800,
-                        letterSpacing: '0.04em',
-                        textTransform: 'uppercase',
-                      }}
-                    >
-                      Step 3
-                    </span>
-                    <h2 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-                      {editingRecordId ? 'Update' : 'Enter'} Delivery Information —{' '}
-                      <span style={{ color: 'var(--primary)' }}>
-                        {selectedLocationObj?.city || selectedLocationObj?.name} ({selectedDay})
-                      </span>
-                    </h2>
-                    {existingRuleForSelection && (
-                      <span
-                        style={{
-                          fontSize: '11px',
-                          fontWeight: 700,
-                          padding: '3px 10px',
-                          borderRadius: '999px',
-                          background: 'rgba(16, 185, 129, 0.14)',
-                          color: '#059669',
-                        }}
-                      >
-                        Editing existing record
-                      </span>
-                    )}
-                  </div>
-
+                {(deliveryDayText || selectedLocationId || deliveryInfoText || editingRecordId) && (
                   <button
                     type="button"
-                    onClick={handleResetSelection}
+                    onClick={handleClearForm}
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -688,8 +403,242 @@ const DistrictDeliveryInfo = () => {
                       cursor: 'pointer',
                     }}
                   >
-                    <X size={14} /> Clear District Selection
+                    <X size={14} /> Reset Form
                   </button>
+                )}
+              </div>
+
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  color: 'var(--text-dim)',
+                  textTransform: 'uppercase',
+                  marginBottom: '8px',
+                }}
+              >
+                Enter Delivery Day / Schedule *
+              </label>
+              <input
+                type="text"
+                className="input-field"
+                value={deliveryDayText}
+                onChange={(e) => setDeliveryDayText(e.target.value)}
+                placeholder="Type delivery day or schedule (e.g. Wednesday, Wednesday & Saturday, Every Tuesday)"
+                maxLength={120}
+                required
+                style={{
+                  width: '100%',
+                  padding: '12px 14px',
+                  fontSize: '0.95rem',
+                  fontWeight: 600,
+                }}
+              />
+            </div>
+
+            {/* Step 2: Select District / Location */}
+            <div style={{ paddingTop: '18px', borderTop: '1px solid var(--glass-border)' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '12px',
+                  marginBottom: '14px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <span
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '999px',
+                      background: 'var(--primary)',
+                      color: '#fff',
+                      fontSize: '11px',
+                      fontWeight: 800,
+                      letterSpacing: '0.04em',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    Step 2
+                  </span>
+                  <h2 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
+                    Select District / Location
+                    {normalizedTypedDay ? (
+                      <>
+                        {' '}for <span style={{ color: 'var(--primary)' }}>{normalizedTypedDay}</span>
+                      </>
+                    ) : null}
+                  </h2>
+                </div>
+
+                <div style={{ position: 'relative', minWidth: '220px' }}>
+                  <Search
+                    size={15}
+                    style={{
+                      position: 'absolute',
+                      left: '12px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      color: 'var(--text-dim)',
+                    }}
+                  />
+                  <input
+                    type="text"
+                    className="input-field"
+                    placeholder="Filter locations..."
+                    value={locationSearch}
+                    onChange={(e) => setLocationSearch(e.target.value)}
+                    style={{ paddingLeft: '36px', height: '38px', fontSize: '0.85rem' }}
+                  />
+                </div>
+              </div>
+
+              {filteredSelectableLocations.length === 0 ? (
+                <div
+                  style={{
+                    padding: '20px',
+                    borderRadius: '14px',
+                    border: '1px dashed var(--glass-border)',
+                    color: 'var(--text-dim)',
+                    fontSize: '0.875rem',
+                  }}
+                >
+                  No active locations found. Please configure locations first in the Locations page.
+                </div>
+              ) : (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+                    gap: '12px',
+                  }}
+                >
+                  {filteredSelectableLocations.map((loc) => {
+                    const locIdStr = String(loc._id);
+                    const isLocSelected = String(selectedLocationId) === locIdStr;
+                    const configuredForCurrentDay = normalizedTypedDay
+                      ? recordByDayAndLocation.get(`${normalizedTypedDay.toLowerCase()}::${locIdStr}`)
+                      : null;
+                    const totalForLoc = countByLocation[locIdStr] || 0;
+                    return (
+                      <button
+                        key={locIdStr}
+                        type="button"
+                        onClick={() => handleSelectLocation(locIdStr)}
+                        style={{
+                          textAlign: 'left',
+                          padding: '14px',
+                          borderRadius: '14px',
+                          border: isLocSelected
+                            ? '2px solid var(--primary)'
+                            : '1px solid var(--glass-border)',
+                          background: isLocSelected
+                            ? 'rgba(108, 93, 211, 0.12)'
+                            : 'var(--card-bg)',
+                          cursor: 'pointer',
+                          transition: 'all 0.2s ease',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '6px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700, color: 'var(--text-main)', fontSize: '0.92rem' }}>
+                            <MapPin size={15} style={{ color: isLocSelected ? 'var(--primary)' : 'var(--text-dim)', flexShrink: 0 }} />
+                            {loc.city || loc.name}
+                          </span>
+                          {configuredForCurrentDay ? (
+                            <span
+                              style={{
+                                fontSize: '10px',
+                                fontWeight: 800,
+                                padding: '2px 8px',
+                                borderRadius: '999px',
+                                background: configuredForCurrentDay.isActive === false ? 'rgba(245, 158, 11, 0.15)' : 'rgba(16, 185, 129, 0.15)',
+                                color: configuredForCurrentDay.isActive === false ? '#d97706' : '#059669',
+                                textTransform: 'uppercase',
+                              }}
+                            >
+                              {configuredForCurrentDay.isActive === false ? 'Inactive' : 'Saved'}
+                            </span>
+                          ) : (
+                            <span
+                              style={{
+                                fontSize: '10px',
+                                fontWeight: 700,
+                                padding: '2px 8px',
+                                borderRadius: '999px',
+                                background: totalForLoc > 0 ? 'rgba(108, 93, 211, 0.12)' : 'rgba(148, 163, 184, 0.15)',
+                                color: totalForLoc > 0 ? 'var(--primary)' : 'var(--text-dim)',
+                                textTransform: 'uppercase',
+                              }}
+                            >
+                              {totalForLoc > 0 ? `${totalForLoc} saved` : 'Empty'}
+                            </span>
+                          )}
+                        </div>
+                        {loc.state && (
+                          <span style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>
+                            {loc.state}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Step 3: Delivery Information Input & Save/Update */}
+            {selectedLocationId && (
+              <div
+                style={{
+                  paddingTop: '18px',
+                  borderTop: '1px solid var(--glass-border)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '16px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  <span
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '999px',
+                      background: 'var(--primary)',
+                      color: '#fff',
+                      fontSize: '11px',
+                      fontWeight: 800,
+                      letterSpacing: '0.04em',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    Step 3
+                  </span>
+                  <h2 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
+                    {editingRecordId || existingRuleForSelection ? 'Update' : 'Enter'} Delivery Information —{' '}
+                    <span style={{ color: 'var(--primary)' }}>
+                      {selectedLocationObj?.city || selectedLocationObj?.name}
+                      {normalizedTypedDay ? ` (${normalizedTypedDay})` : ''}
+                    </span>
+                  </h2>
+                  {(editingRecordId || existingRuleForSelection) && (
+                    <span
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        padding: '3px 10px',
+                        borderRadius: '999px',
+                        background: 'rgba(16, 185, 129, 0.14)',
+                        color: '#059669',
+                      }}
+                    >
+                      Editing existing record
+                    </span>
+                  )}
                 </div>
 
                 <div>
@@ -710,7 +659,7 @@ const DistrictDeliveryInfo = () => {
                     className="input-field"
                     value={deliveryInfoText}
                     onChange={(e) => setDeliveryInfoText(e.target.value)}
-                    placeholder={`e.g. Orders placed for ${selectedLocationObj?.city || 'Coimbatore'} will be delivered on ${selectedDay}. Please ensure someone is available to receive the order.`}
+                    placeholder={`e.g. Orders placed for ${selectedLocationObj?.city || 'Coimbatore'} will be delivered on ${normalizedTypedDay || 'Wednesday'}. Please ensure someone is available to receive the order.`}
                     maxLength={2000}
                     required
                     style={{
@@ -765,12 +714,12 @@ const DistrictDeliveryInfo = () => {
                     }}
                   >
                     {saving ? <Loader2 size={17} className="animate-spin" /> : <Save size={17} />}
-                    {editingRecordId ? 'Update Delivery Info' : 'Save Delivery Info'}
+                    {editingRecordId || existingRuleForSelection ? 'Update Delivery Info' : 'Save Delivery Info'}
                   </button>
                 </div>
-              </form>
+              </div>
             )}
-          </div>
+          </form>
 
           {/* Saved Delivery Information Table / Cards */}
           <div
@@ -828,10 +777,10 @@ const DistrictDeliveryInfo = () => {
                   className="input-field"
                   value={listDayFilter}
                   onChange={(e) => setListDayFilter(e.target.value)}
-                  style={{ height: '38px', width: '150px', fontSize: '0.85rem' }}
+                  style={{ height: '38px', width: '165px', fontSize: '0.85rem' }}
                 >
-                  <option value="All">All Days</option>
-                  {days.map((d) => (
+                  <option value="All">All Schedules</option>
+                  {availableSavedDays.map((d) => (
                     <option key={d} value={d}>
                       {d}
                     </option>
