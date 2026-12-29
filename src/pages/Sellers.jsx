@@ -43,23 +43,175 @@ import * as XLSX from 'xlsx';
 import { useSocket } from '../context/SocketContext';
 import SellerPickupLocation from '../components/SellerPickupLocation';
 
+const normalizeBranchDb = (val) => {
+  if (!val) return '';
+  let s = String(val).trim().toLowerCase();
+  while (s.startsWith('zudo-zudo-')) {
+    s = s.replace('zudo-zudo-', 'zudo-');
+  }
+  if (s === 'zudo-bangalore') return 'zudo-bengaluru';
+  return s;
+};
+
+const normalizeBranchCity = (val) => {
+  if (!val) return '';
+  const s = String(val).trim().toLowerCase();
+  if (s === 'bangalore') return 'bengaluru';
+  return s;
+};
+
+const getActiveBranchContext = (allLocations = []) => {
+  const adminUser = (() => {
+    try { return JSON.parse(localStorage.getItem('zudo_admin_user') || '{}'); } catch { return {}; }
+  })();
+  const storedLocation = localStorage.getItem('zudo_admin_location');
+  const storedDbName = localStorage.getItem('zudo_admin_db_name');
+  const effectiveLocation = storedLocation || (adminUser.role !== 'super_admin' ? adminUser.locationId : 'global');
+  const isGlobal = !effectiveLocation || effectiveLocation === 'global' || storedDbName === 'global';
+
+  if (isGlobal) {
+    return { isGlobal: true, locationId: '', dbName: '', city: 'Global Access', rawCity: 'Global Access', headerValue: 'global' };
+  }
+
+  const normalizedStoredDb = normalizeBranchDb(storedDbName);
+  const matchedLoc = allLocations.find((l) =>
+    String(l._id) === String(effectiveLocation) ||
+    (normalizedStoredDb && (
+      normalizeBranchDb(l.dbName) === normalizedStoredDb ||
+      normalizeBranchDb(l.name) === normalizedStoredDb
+    ))
+  );
+
+  const cityLabel = matchedLoc?.city || (normalizedStoredDb ? normalizedStoredDb.replace(/^zudo-/, '').replace(/-/g, ' ') : 'Selected Branch');
+  const dbName = normalizeBranchDb(
+    matchedLoc?.dbName ||
+    matchedLoc?.name ||
+    storedDbName ||
+    (matchedLoc?.city ? `zudo-${matchedLoc.city.toLowerCase().replace(/\s+/g, '-')}` : '')
+  );
+
+  return {
+    isGlobal: false,
+    locationId: String(matchedLoc?._id || effectiveLocation || ''),
+    dbName,
+    city: normalizeBranchCity(cityLabel),
+    rawCity: cityLabel,
+    headerValue: dbName || String(effectiveLocation)
+  };
+};
+
+const doesEntryMatchBranch = (entry, branch) => {
+  if (!entry || !branch || branch.isGlobal) return false;
+  if (typeof entry === 'string') {
+    const raw = entry.trim();
+    if (!raw) return false;
+    if (branch.locationId && raw === branch.locationId) return true;
+    if (branch.dbName && normalizeBranchDb(raw) === branch.dbName) return true;
+    if (branch.city && normalizeBranchCity(raw) === branch.city) return true;
+    return false;
+  }
+  const rawId = entry.locationId?._id || entry.locationId || entry._id || entry.id || '';
+  const entryId = rawId && typeof rawId !== 'object' ? String(rawId) : '';
+  const entryDb = normalizeBranchDb(entry.dbName || (String(entry.name || '').toLowerCase().startsWith('zudo-') ? entry.name : ''));
+  const entryCity = normalizeBranchCity(entry.locationName || entry.city || '');
+  if (entryId && branch.locationId && entryId === branch.locationId) return true;
+  if (entryDb && branch.dbName && entryDb === branch.dbName) return true;
+  if (entryCity && branch.city && entryCity === branch.city) return true;
+  return false;
+};
+
+const isSellerInSelectedBranch = (seller, branch) => {
+  if (!branch || branch.isGlobal) return true;
+  if (!seller) return false;
+
+  const hasPrimary = Boolean(seller.locationId || seller.dbName || seller.locationName);
+  if (hasPrimary) {
+    return doesEntryMatchBranch({
+      locationId: seller.locationId,
+      dbName: seller.dbName,
+      locationName: seller.locationName
+    }, branch);
+  }
+
+  if (Array.isArray(seller.assignedLocations) && seller.assignedLocations.length > 0) {
+    return seller.assignedLocations.some((entry) => doesEntryMatchBranch(entry, branch));
+  }
+
+  if (Array.isArray(seller.locations) && seller.locations.length > 0) {
+    return seller.locations.some((entry) => doesEntryMatchBranch(entry, branch));
+  }
+
+  if (seller.location && (seller.location._id || seller.location.name || seller.location.dbName || seller.location.city)) {
+    return doesEntryMatchBranch(seller.location, branch);
+  }
+
+  // Legacy records without explicit location metadata rely on server-side branch DB scoping.
+  return true;
+};
+
+const getSellerBranchLabels = (seller, allLocations = []) => {
+  const labels = new Set();
+  const pushFromEntry = (entry) => {
+    if (!entry) return;
+    if (typeof entry === 'string') {
+      const clean = entry.trim();
+      if (clean && clean.toLowerCase() !== 'global') labels.add(clean);
+      return;
+    }
+    const rawId = entry.locationId?._id || entry.locationId || entry._id || '';
+    const entryDb = normalizeBranchDb(entry.dbName || entry.name || '');
+    const entryCity = String(entry.locationName || entry.city || '').trim();
+    const found = allLocations.find((l) =>
+      (rawId && String(l._id) === String(rawId)) ||
+      (entryDb && (normalizeBranchDb(l.dbName) === entryDb || normalizeBranchDb(l.name) === entryDb)) ||
+      (entryCity && normalizeBranchCity(l.city) === normalizeBranchCity(entryCity))
+    );
+    if (found?.city) {
+      labels.add(found.city);
+    } else if (entryCity && entryCity.toLowerCase() !== 'global') {
+      labels.add(entryCity);
+    }
+  };
+
+  if (Array.isArray(seller?.assignedLocations) && seller.assignedLocations.length > 0) {
+    seller.assignedLocations.forEach(pushFromEntry);
+  }
+  if (labels.size === 0 && Array.isArray(seller?.locations) && seller.locations.length > 0) {
+    seller.locations.forEach(pushFromEntry);
+  }
+  if (labels.size === 0 && Array.isArray(seller?.branchNames) && seller.branchNames.length > 0) {
+    seller.branchNames.forEach(pushFromEntry);
+  }
+  if (labels.size === 0) {
+    pushFromEntry({
+      locationId: seller?.locationId,
+      dbName: seller?.dbName || seller?.location?.name,
+      locationName: seller?.locationName || seller?.location?.city
+    });
+  }
+  return Array.from(labels);
+};
+
 const extractSellerLocationIds = (sellerObj, allLocations = []) => {
   const matched = new Set();
   const matchLocation = (entry) => {
     if (!entry) return;
     const rawId = typeof entry === 'object' ? (entry.locationId?._id || entry.locationId || entry._id) : entry;
-    const rawDb = typeof entry === 'object' ? (entry.dbName || entry.name || '') : '';
-    const rawCity = typeof entry === 'object' ? (entry.locationName || entry.city || '') : '';
+    const rawDb = typeof entry === 'object' ? normalizeBranchDb(entry.dbName || entry.name || '') : '';
+    const rawCity = typeof entry === 'object' ? normalizeBranchCity(entry.locationName || entry.city || '') : '';
     const found = allLocations.find((l) =>
       (rawId && String(l._id) === String(rawId)) ||
-      (rawDb && String(l.dbName || l.name || '').toLowerCase() === String(rawDb).toLowerCase()) ||
-      (rawCity && String(l.city || '').toLowerCase() === String(rawCity).toLowerCase())
+      (rawDb && (normalizeBranchDb(l.dbName) === rawDb || normalizeBranchDb(l.name) === rawDb)) ||
+      (rawCity && normalizeBranchCity(l.city) === rawCity)
     );
     if (found) matched.add(String(found._id));
   };
 
   if (Array.isArray(sellerObj?.assignedLocations) && sellerObj.assignedLocations.length > 0) {
     sellerObj.assignedLocations.forEach(matchLocation);
+  }
+  if (matched.size === 0 && Array.isArray(sellerObj?.locations) && sellerObj.locations.length > 0) {
+    sellerObj.locations.forEach(matchLocation);
   }
   if (matched.size === 0) {
     matchLocation({
@@ -263,15 +415,29 @@ const Sellers = () => {
   const [historyOrderDetails, setHistoryOrderDetails] = useState(null);
   const [historyDetailsLoading, setHistoryDetailsLoading] = useState(false);
 
+  const fetchSeqRef = React.useRef(0);
+
   const fetchSellers = async () => {
+    const requestId = ++fetchSeqRef.current;
     try {
       clearApiCache('/sellers');
-      const { data } = await api.get('/sellers', { skipCache: true, headers: { 'Cache-Control': 'no-cache' } });
-      setSellers(data);
+      const activeBranch = getActiveBranchContext(locations);
+      const { data } = await api.get('/sellers', {
+        skipCache: true,
+        headers: {
+          'Cache-Control': 'no-cache',
+          'x-location': activeBranch.headerValue
+        }
+      });
+      if (requestId === fetchSeqRef.current) {
+        setSellers(Array.isArray(data) ? data : []);
+      }
     } catch (err) {
       console.error('Failed to fetch sellers:', err);
     } finally {
-      setFetchLoading(false);
+      if (requestId === fetchSeqRef.current) {
+        setFetchLoading(false);
+      }
     }
   };
 
@@ -790,7 +956,11 @@ const Sellers = () => {
     }
   }, [sellers]);
 
-  const filteredSellers = sellers.filter(s => {
+  const activeBranch = getActiveBranchContext(locations);
+
+  const branchSellers = sellers.filter(s => isSellerInSelectedBranch(s, activeBranch));
+
+  const filteredSellers = branchSellers.filter(s => {
     const q = searchQuery.toLowerCase();
     const matchesSearch =
       (s.name || '').toLowerCase().includes(q) ||
@@ -805,10 +975,12 @@ const Sellers = () => {
   const exportSellers = () => {
     const exportData = filteredSellers.map(seller => {
       const bank = getSellerBankDetails(seller);
+      const branchLabels = getSellerBranchLabels(seller, locations);
       return {
         'Merchant ID': seller._id,
         Name: seller.name,
         Email: seller.email,
+        'Operational Branch': branchLabels.length > 0 ? branchLabels.join(', ') : (activeBranch.isGlobal ? 'Global' : activeBranch.rawCity),
         'Business/Store Name': seller.businessName || seller.storeName || 'Undisclosed',
         'Business Address': seller.businessAddress || 'Not listed',
         Phone: seller.phone || 'No phone',
@@ -882,10 +1054,10 @@ const Sellers = () => {
   };
 
   const stats = {
-    total: sellers.length,
-    pending: sellers.filter(s => s.status === 'pending').length,
-    approved: sellers.filter(s => s.status === 'approved').length,
-    rejected: sellers.filter(s => s.status === 'rejected').length
+    total: branchSellers.length,
+    pending: branchSellers.filter(s => s.status === 'pending').length,
+    approved: branchSellers.filter(s => s.status === 'approved').length,
+    rejected: branchSellers.filter(s => s.status === 'rejected').length
   };
 
   return (
@@ -2131,8 +2303,30 @@ const Sellers = () => {
           {/* Header Section */}
           <div className="flex-responsive" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '16px' }}>
             <div>
-              <h2 style={{ fontSize: '28px', fontWeight: 800, marginBottom: '8px' }}>Sellers Portfolio</h2>
-              <p style={{ color: 'var(--text-dim)', fontSize: '14px' }}>Validate and manage your platform's merchant network</p>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '8px' }}>
+                <h2 style={{ fontSize: '28px', fontWeight: 800, margin: 0 }}>Sellers Portfolio</h2>
+                <span style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '5px 12px',
+                  borderRadius: '999px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  background: activeBranch.isGlobal ? 'rgba(99, 102, 241, 0.12)' : 'rgba(34, 197, 94, 0.12)',
+                  color: activeBranch.isGlobal ? '#6366f1' : '#22c55e',
+                  border: activeBranch.isGlobal ? '1px solid rgba(99, 102, 241, 0.25)' : '1px solid rgba(34, 197, 94, 0.25)',
+                  textTransform: 'capitalize'
+                }}>
+                  <MapPin size={13} />
+                  {activeBranch.isGlobal ? 'All Branches (Global)' : `${activeBranch.rawCity} Sellers`}
+                </span>
+              </div>
+              <p style={{ color: 'var(--text-dim)', fontSize: '14px' }}>
+                {activeBranch.isGlobal
+                  ? "Validate and manage your platform's merchant network across all branches"
+                  : `Showing sellers assigned to ${activeBranch.rawCity}`}
+              </p>
             </div>
             <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
               <button
@@ -2333,11 +2527,17 @@ const Sellers = () => {
                       <tr>
                         <td colSpan="4" style={{ padding: '100px', textAlign: 'center', color: 'var(--text-dim)' }}>
                           <div style={{ opacity: 0.5, marginBottom: '16px' }}><Users size={48} style={{ margin: '0 auto' }} /></div>
-                          <p style={{ fontWeight: 500 }}>No merchants found matching your criteria.</p>
+                          <p style={{ fontWeight: 500 }}>
+                            {activeBranch.isGlobal
+                              ? 'No merchants found matching your criteria.'
+                              : `No sellers found for ${activeBranch.rawCity}.`}
+                          </p>
                         </td>
                       </tr>
                     ) : (
-                      filteredSellers.map((seller) => (
+                      filteredSellers.map((seller) => {
+                        const branchLabels = getSellerBranchLabels(seller, locations);
+                        return (
                         <tr key={seller._id} style={{ borderBottom: '1px solid var(--glass-border)', transition: '0.2s' }} className="hover-row">
                           <td style={{ padding: '20px 24px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
@@ -2397,6 +2597,26 @@ const Sellers = () => {
                                   <span style={{ width: '4px', height: '4px', borderRadius: '50%', background: 'var(--glass-border)' }} />
                                   <span style={{ color: '#10b981', fontWeight: 700, background: 'rgba(16, 185, 129, 0.08)', padding: '2px 8px', borderRadius: '6px', fontSize: '11px', border: '1px solid rgba(16, 185, 129, 0.15)' }}>
                                     {seller.b2b && seller.b2c ? 'B2B & B2C' : seller.b2b ? 'B2B' : 'B2C'}
+                                  </span>
+                                </>
+                              )}
+
+                              {branchLabels.length > 0 && (
+                                <>
+                                  <span style={{ width: '4px', height: '4px', borderRadius: '50%', background: 'var(--glass-border)' }} />
+                                  <span style={{
+                                    color: '#0ea5e9',
+                                    fontWeight: 700,
+                                    background: 'rgba(14, 165, 233, 0.1)',
+                                    padding: '2px 8px',
+                                    borderRadius: '6px',
+                                    fontSize: '11px',
+                                    border: '1px solid rgba(14, 165, 233, 0.25)',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px'
+                                  }}>
+                                    <MapPin size={10} /> {branchLabels.join(', ')}
                                   </span>
                                 </>
                               )}
@@ -2507,7 +2727,8 @@ const Sellers = () => {
                             </div>
                           </td>
                         </tr>
-                      ))
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
