@@ -248,11 +248,11 @@ const Coupons = () => {
   };
 
   const handleDeleteCoupon = async (coupon) => {
-    if (Number(coupon.usedCount || 0) > 0) {
-      toast.error('Used coupons cannot be deleted. Deactivate it instead.');
-      return;
-    }
-    if (!window.confirm(`Delete coupon "${coupon.code}" (${coupon.name})? This cannot be undone.`)) {
+    const usedCount = Number(coupon.usedCount || 0);
+    const confirmMsg = usedCount > 0
+      ? `Delete coupon "${coupon.code}" (${coupon.name})? It has been used ${usedCount} time(s). Existing order records will keep their discount snapshot, and this coupon code will be permanently removed.`
+      : `Delete coupon "${coupon.code}" (${coupon.name})? This cannot be undone.`;
+    if (!window.confirm(confirmMsg)) {
       return;
     }
     try {
@@ -545,7 +545,6 @@ const Coupons = () => {
                           <button
                             type="button"
                             onClick={() => handleDeleteCoupon(c)}
-                            disabled={Number(c.usedCount || 0) > 0}
                             style={{
                               padding: '6px 9px',
                               borderRadius: '8px',
@@ -554,12 +553,11 @@ const Coupons = () => {
                               border: '1px solid rgba(239, 68, 68, 0.3)',
                               fontSize: '11px',
                               fontWeight: 700,
-                              cursor: Number(c.usedCount || 0) > 0 ? 'not-allowed' : 'pointer',
-                              opacity: Number(c.usedCount || 0) > 0 ? 0.45 : 1,
+                              cursor: 'pointer',
                               display: 'inline-flex',
                               alignItems: 'center'
                             }}
-                            title={Number(c.usedCount || 0) > 0 ? 'Used coupons cannot be deleted; deactivate instead' : 'Delete Coupon'}
+                            title="Delete Coupon"
                           >
                             <Trash2 size={13} />
                           </button>
