@@ -27,17 +27,52 @@ const formatCurrency = (val) => {
   return `₹${num.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(num) ? 0 : 2, maximumFractionDigits: 2 })}`;
 };
 
-const toDateTimeLocalValue = (dateInput, fallbackDate = null) => {
+const IST_TIME_ZONE = 'Asia/Kolkata';
+const IST_OFFSET_MS = 330 * 60 * 1000;
+
+const toISTDateTimeLocalValue = (dateInput, fallbackDate = null) => {
   const d = dateInput ? new Date(dateInput) : fallbackDate;
   if (!d || isNaN(d.getTime())) return '';
+  const ist = new Date(d.getTime() + IST_OFFSET_MS);
   const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${ist.getUTCFullYear()}-${pad(ist.getUTCMonth() + 1)}-${pad(ist.getUTCDate())}T${pad(ist.getUTCHours())}:${pad(ist.getUTCMinutes())}`;
+};
+
+const toISTIsoString = (value, isEndOfDay = false) => {
+  if (!value) return '';
+  const raw = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    return `${raw}T${isEndOfDay ? '23:59:59.999' : '00:00:00.000'}+05:30`;
+  }
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw)) {
+    return `${raw}:${isEndOfDay ? '59.999' : '00.000'}+05:30`;
+  }
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?$/.test(raw)) {
+    return `${raw}+05:30`;
+  }
+  return raw;
+};
+
+const formatISTDateTime = (dateInput) => {
+  if (!dateInput) return '-';
+  const d = new Date(dateInput);
+  if (isNaN(d.getTime())) return '-';
+  return `${d.toLocaleString('en-IN', {
+    timeZone: IST_TIME_ZONE,
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true
+  })} IST`;
 };
 
 const defaultFormState = () => {
-  const start = new Date();
-  const expiry = new Date(start.getTime() + 30 * 24 * 60 * 60 * 1000);
-  expiry.setHours(23, 59, 0, 0);
+  const now = new Date();
+  const istExpiryTarget = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000 + IST_OFFSET_MS);
+  const pad = (n) => String(n).padStart(2, '0');
+  const expiryDateStr = `${istExpiryTarget.getUTCFullYear()}-${pad(istExpiryTarget.getUTCMonth() + 1)}-${pad(istExpiryTarget.getUTCDate())}T23:59`;
   return {
     name: '',
     code: '',
@@ -46,8 +81,8 @@ const defaultFormState = () => {
     discountValue: '',
     minPurchaseAmount: '0',
     maxDiscountAmount: '',
-    startDate: toDateTimeLocalValue(start),
-    expiryDate: toDateTimeLocalValue(expiry),
+    startDate: toISTDateTimeLocalValue(now),
+    expiryDate: expiryDateStr,
     usageLimit: '100',
     perCustomerUsageLimit: '1',
     status: 'Active'
@@ -135,8 +170,8 @@ const Coupons = () => {
       discountValue: coupon.discountValue ?? '',
       minPurchaseAmount: coupon.minPurchaseAmount ?? '0',
       maxDiscountAmount: coupon.maxDiscountAmount ?? '',
-      startDate: toDateTimeLocalValue(coupon.startDate),
-      expiryDate: toDateTimeLocalValue(coupon.expiryDate),
+      startDate: toISTDateTimeLocalValue(coupon.startDate),
+      expiryDate: toISTDateTimeLocalValue(coupon.expiryDate),
       usageLimit: coupon.usageLimit ?? '100',
       perCustomerUsageLimit: coupon.perCustomerUsageLimit ?? '1',
       status: coupon.status || 'Active'
@@ -156,8 +191,8 @@ const Coupons = () => {
       maxDiscountAmount: formData.discountType === 'percentage' && formData.maxDiscountAmount !== ''
         ? Number(formData.maxDiscountAmount)
         : null,
-      startDate: formData.startDate,
-      expiryDate: formData.expiryDate,
+      startDate: toISTIsoString(formData.startDate, false),
+      expiryDate: toISTIsoString(formData.expiryDate, true),
       usageLimit: Number(formData.usageLimit),
       perCustomerUsageLimit: Number(formData.perCustomerUsageLimit || 1),
       status: formData.status
@@ -437,10 +472,10 @@ const Coupons = () => {
 
                       <td style={{ padding: '14px', verticalAlign: 'top', fontSize: '11.5px', color: 'var(--text-dim)' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '5px', color: 'var(--text-main)', fontWeight: 600 }}>
-                          <Calendar size={12} /> Start: {new Date(c.startDate).toLocaleDateString('en-IN')}
+                          <Calendar size={12} /> Start: {formatISTDateTime(c.startDate)}
                         </div>
                         <div style={{ marginTop: '3px' }}>
-                          Expiry: {new Date(c.expiryDate).toLocaleDateString('en-IN')}
+                          Expiry: {formatISTDateTime(c.expiryDate)}
                         </div>
                         {isExpired && (
                           <span style={{ display: 'inline-block', marginTop: '4px', padding: '2px 7px', borderRadius: '6px', background: 'rgba(239, 68, 68, 0.14)', color: '#ef4444', fontSize: '10px', fontWeight: 800 }}>
@@ -659,7 +694,7 @@ const Coupons = () => {
 
                 <div>
                   <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: '6px' }}>
-                    Start Date &amp; Time *
+                    Start Date &amp; Time (IST) *
                   </label>
                   <input
                     type="datetime-local"
@@ -672,7 +707,7 @@ const Coupons = () => {
 
                 <div>
                   <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: '6px' }}>
-                    Expiry Date &amp; Time *
+                    Expiry Date &amp; Time (IST) *
                   </label>
                   <input
                     type="datetime-local"
@@ -838,7 +873,7 @@ const Coupons = () => {
                               <td style={{ padding: '10px 8px', fontWeight: 700 }}>
                                 <div>#{u.orderRef || String(u.orderId).slice(-6).toUpperCase()}</div>
                                 <div style={{ fontSize: '10.5px', color: 'var(--text-dim)', fontWeight: 500 }}>
-                                  {new Date(u.usedAt).toLocaleString('en-IN')}
+                                  {formatISTDateTime(u.usedAt)}
                                 </div>
                               </td>
                               <td style={{ padding: '10px 8px' }}>
