@@ -17,6 +17,8 @@ const Categories = () => {
   const [showAddCategory, setShowAddCategory] = useState(false);
   const [formData, setFormData] = useState({ name: '', image: null, selectedLocationIds: [] });
   const [submitting, setSubmitting] = useState(false);
+  const [deleteConfirmTarget, setDeleteConfirmTarget] = useState(null);
+  const [deletingItem, setDeletingItem] = useState(false);
 
   const getItemBranches = (item) => {
     if (Array.isArray(item?.locations) && item.locations.length > 0) {
@@ -73,31 +75,41 @@ const Categories = () => {
     }));
   };
 
-  const handleDeleteCategory = async (id) => {
-    if (window.confirm('Are you sure you want to delete this category?')) {
-      try {
-        await api.delete(`/categories/${id}`);
-        clearApiCache('/categories');
-        clearApiCache('/subcategories');
-        fetchCategories(true);
-      } catch (error) {
-        console.error("Error deleting category", error);
-        toast.error("Failed to delete category");
-      }
-    }
+  const handleDeleteCategory = (id) => {
+    const targetCategory = categories.find((c) => String(c._id) === String(id));
+    setDeleteConfirmTarget({
+      type: 'category',
+      id,
+      name: targetCategory?.name || 'this category'
+    });
   };
 
-  const handleDeleteSubCategory = async (categoryId, subId) => {
-    if (window.confirm('Are you sure you want to delete this subcategory?')) {
-      try {
-        await api.delete(`/categories/sub/${subId}`);
-        clearApiCache('/categories');
-        clearApiCache('/subcategories');
-        fetchCategories(true);
-      } catch (error) {
-        console.error("Error deleting subcategory", error);
-        toast.error("Failed to delete subcategory");
-      }
+  const handleDeleteSubCategory = (categoryId, subId) => {
+    const parentCategory = categories.find((c) => String(c._id) === String(categoryId));
+    const targetSub = parentCategory?.subCategories?.find((s) => String(s._id) === String(subId));
+    setDeleteConfirmTarget({
+      type: 'subcategory',
+      id: subId,
+      name: targetSub?.name || 'this subcategory'
+    });
+  };
+
+  const executeDeleteConfirm = async () => {
+    if (!deleteConfirmTarget || deletingItem) return;
+    setDeletingItem(true);
+    const isCategory = deleteConfirmTarget.type === 'category';
+    try {
+      await api.delete(isCategory ? `/categories/${deleteConfirmTarget.id}` : `/categories/sub/${deleteConfirmTarget.id}`);
+      clearApiCache('/categories');
+      clearApiCache('/subcategories');
+      toast.success(isCategory ? 'Category deleted successfully' : 'Subcategory deleted successfully');
+      setDeleteConfirmTarget(null);
+      fetchCategories(true);
+    } catch (error) {
+      console.error(isCategory ? 'Error deleting category' : 'Error deleting subcategory', error);
+      toast.error(error?.response?.data?.message || (isCategory ? 'Failed to delete category' : 'Failed to delete subcategory'));
+    } finally {
+      setDeletingItem(false);
     }
   };
 
@@ -334,6 +346,103 @@ const Categories = () => {
                   {submitting ? <Loader2 className="animate-spin" size={18} /> : 'Save Category'}
                 </button>
               </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteConfirmTarget && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.72)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1100,
+            padding: '20px'
+          }}
+          onClick={() => !deletingItem && setDeleteConfirmTarget(null)}
+        >
+          <div
+            className="dropdown-smooth"
+            style={{
+              background: 'var(--bg-sidebar, #ffffff)',
+              padding: '28px',
+              borderRadius: '24px',
+              border: '1px solid var(--glass-border)',
+              width: '420px',
+              maxWidth: '100%',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.28)',
+              textAlign: 'center'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{
+              width: '56px',
+              height: '56px',
+              borderRadius: '16px',
+              background: 'rgba(239, 68, 68, 0.12)',
+              color: '#ef4444',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              margin: '0 auto 16px'
+            }}>
+              <Trash2 size={26} />
+            </div>
+            <h3 style={{ margin: '0 0 8px', fontSize: '1.2rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+              {deleteConfirmTarget.type === 'category' ? 'Delete Category?' : 'Delete Subcategory?'}
+            </h3>
+            <p style={{ margin: '0 0 22px', fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              Are you sure you want to delete <strong style={{ color: 'var(--text-primary)' }}>"{deleteConfirmTarget.name}"</strong>?
+              {deleteConfirmTarget.type === 'category' ? ' All subcategories under this category may also be affected.' : ' This action cannot be undone.'}
+            </p>
+            <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmTarget(null)}
+                disabled={deletingItem}
+                style={{
+                  flex: 1,
+                  padding: '11px 16px',
+                  borderRadius: '12px',
+                  border: '1px solid var(--glass-border)',
+                  background: 'var(--bg-main)',
+                  color: 'var(--text-primary)',
+                  fontWeight: 600,
+                  cursor: deletingItem ? 'not-allowed' : 'pointer',
+                  fontSize: '0.9rem'
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={executeDeleteConfirm}
+                disabled={deletingItem}
+                style={{
+                  flex: 1,
+                  padding: '11px 16px',
+                  borderRadius: '12px',
+                  border: 'none',
+                  background: '#ef4444',
+                  color: 'white',
+                  fontWeight: 600,
+                  cursor: deletingItem ? 'not-allowed' : 'pointer',
+                  fontSize: '0.9rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                  opacity: deletingItem ? 0.75 : 1
+                }}
+              >
+                {deletingItem ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
+                {deletingItem ? 'Deleting...' : 'Delete'}
+              </button>
             </div>
           </div>
         </div>
