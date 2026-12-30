@@ -1178,7 +1178,7 @@ const Drivers = () => {
           background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(4px)',
           display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100
         }}>
-          <div className="glass" style={{ width: '100%', maxWidth: '750px', padding: '24px', borderRadius: '24px', maxHeight: '90vh', overflowY: 'auto' }}>
+          <div className="glass" style={{ width: '100%', maxWidth: '750px', padding: '24px', borderRadius: '24px', maxHeight: '90vh', overflowY: 'auto', background: 'var(--bg-sidebar, #ffffff)', boxShadow: '0 24px 60px rgba(15, 23, 42, 0.24)' }}>
             <h3 style={{ fontSize: '18px', fontWeight: 700, marginBottom: '16px', color: 'var(--text-main)' }}>Register New Driver</h3>
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               
