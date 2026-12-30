@@ -8,6 +8,7 @@ const Locations = () => {
   const [locations, setLocations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState(null);
+  const [deleteLocationTarget, setDeleteLocationTarget] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [editingLocation, setEditingLocation] = useState(null);
   const [formData, setFormData] = useState({ city: '', state: '', pincode: '' });
@@ -112,9 +113,18 @@ const Locations = () => {
     setShowForm(true);
   };
 
-  const handleDelete = async (id) => {
+  const handleDelete = (locOrId) => {
     if (deletingId) return;
-    if (!window.confirm('Are you sure you want to permanently delete this location?')) return;
+    const target = typeof locOrId === 'object'
+      ? locOrId
+      : locations.find(l => l._id === locOrId) || { _id: locOrId };
+    if (!target?._id) return;
+    setDeleteLocationTarget(target);
+  };
+
+  const confirmDeleteLocation = async () => {
+    if (!deleteLocationTarget?._id || deletingId) return;
+    const id = deleteLocationTarget._id;
     setDeletingId(id);
     try {
       await api.delete(`/locations/${id}`);
@@ -124,6 +134,7 @@ const Locations = () => {
         localStorage.setItem('zudo_admin_db_name', 'global');
       }
       window.dispatchEvent(new Event('locationsUpdated'));
+      setDeleteLocationTarget(null);
       await fetchLocations(true);
       toast.success('Location permanently deleted');
     } catch (err) {
@@ -296,7 +307,7 @@ const Locations = () => {
                       <Edit2 size={15} />
                     </button>
                     <button
-                      onClick={() => handleDelete(loc._id)}
+                      onClick={() => handleDelete(loc)}
                       disabled={deletingId === loc._id}
                       title="Delete Location"
                       style={{
@@ -747,6 +758,114 @@ const Locations = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Custom Delete Location Confirmation Modal */}
+      {deleteLocationTarget && (
+        <div
+          onClick={() => {
+            if (!deletingId) setDeleteLocationTarget(null);
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.72)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1100,
+            padding: '20px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="dropdown-smooth"
+            style={{
+              background: 'var(--bg-sidebar, #ffffff)',
+              padding: '28px',
+              borderRadius: '24px',
+              border: '1px solid var(--glass-border)',
+              width: '420px',
+              maxWidth: '100%',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.28)',
+              textAlign: 'center',
+            }}
+          >
+            <div
+              style={{
+                width: '52px',
+                height: '52px',
+                borderRadius: '26px',
+                background: 'rgba(239, 68, 68, 0.12)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                margin: '0 auto 16px',
+                color: '#ef4444',
+              }}
+            >
+              <Trash2 size={24} />
+            </div>
+            <h3 style={{ fontSize: '19px', fontWeight: 800, color: 'var(--text-main)', margin: '0 0 8px' }}>
+              Confirm Location Deletion
+            </h3>
+            <p style={{ color: 'var(--text-dim)', fontSize: '14px', marginBottom: '24px', lineHeight: 1.5 }}>
+              Are you sure you want to permanently delete{' '}
+              {deleteLocationTarget.city ? (
+                <strong style={{ color: 'var(--text-main)' }}>
+                  "{deleteLocationTarget.city}{deleteLocationTarget.state ? `, ${deleteLocationTarget.state}` : ''}"
+                </strong>
+              ) : (
+                'this location'
+              )}
+              ? This action cannot be undone.
+            </p>
+            <div style={{ display: 'flex', gap: '12px' }}>
+              <button
+                type="button"
+                disabled={Boolean(deletingId)}
+                onClick={() => setDeleteLocationTarget(null)}
+                style={{
+                  flex: 1,
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: '1px solid var(--glass-border)',
+                  background: 'var(--input-bg)',
+                  color: 'var(--text-main)',
+                  fontWeight: 600,
+                  cursor: deletingId ? 'not-allowed' : 'pointer',
+                  opacity: deletingId ? 0.6 : 1,
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(deletingId)}
+                onClick={confirmDeleteLocation}
+                style={{
+                  flex: 1,
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: 'none',
+                  background: '#ef4444',
+                  color: '#ffffff',
+                  fontWeight: 700,
+                  cursor: deletingId ? 'not-allowed' : 'pointer',
+                  opacity: deletingId ? 0.8 : 1,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                }}
+              >
+                {deletingId ? <Loader2 size={16} className="animate-spin" /> : null}
+                {deletingId ? 'Deleting...' : 'Delete Location'}
+              </button>
+            </div>
           </div>
         </div>
       )}
