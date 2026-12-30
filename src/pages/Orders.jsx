@@ -14,6 +14,7 @@ import { useSocket } from '../context/SocketContext';
 import { getOrderStatusStyle, StatusPill } from '../utils/statusColors';
 import OrderJourneyTrackingModal from '../components/OrderJourneyTrackingModal';
 import { getOrderJourneyState } from '../utils/locationTracking';
+import { getBangaloreOrderDeliveryInfo } from '../utils/deliverySchedule';
 
 const getOrderSnbId = (order) =>
   order?.orderRef ||
@@ -1055,6 +1056,10 @@ const Orders = () => {
         'Shipping Company / Name': getOrderCompanyName(o),
         'Shipping Phone': o.shippingAddress?.phone || 'N/A',
         'Shipping Address': o.shippingAddress ? `${o.shippingAddress.address || ''}, ${o.shippingAddress.city || ''}, ${o.shippingAddress.state || ''} - ${o.shippingAddress.pincode || ''}`.replace(/,\s*,/g, ',').replace(/^[,\s]+|[,\s]+$/g, '') : 'N/A',
+        'Expected Delivery Date (BLR 10AM Rule)': (() => {
+          const blrInfo = getBangaloreOrderDeliveryInfo(o, localStorage.getItem('zudo_admin_db_name') || '');
+          return blrInfo ? `${blrInfo.dateDisplay} (${blrInfo.dayLabel})` : '-';
+        })(),
         'Delivery Slot': o.deliverySlot && o.deliverySlot.startTime ? `${o.deliverySlot.startTime} ${o.deliverySlot.endTime && o.deliverySlot.endTime !== '*' ? `- ${o.deliverySlot.endTime}` : ''}`.trim() : 'N/A',
         'Items Ordered': itemsList,
         'Drivers': getDriverDetails(o.driverId)?.name || o.driverId?.name || 'Unassigned',
@@ -2623,6 +2628,30 @@ const Orders = () => {
                                 <Clock size={10} /> {order.deliverySlot.startTime}{order.deliverySlot.endTime && order.deliverySlot.endTime !== '*' ? ` - ${order.deliverySlot.endTime}` : ''}
                               </span>
                             )}
+                            {(() => {
+                              const blrInfo = getBangaloreOrderDeliveryInfo(order, localStorage.getItem('zudo_admin_db_name') || '');
+                              if (!blrInfo) return null;
+                              return (
+                                <span
+                                  title={blrInfo.message || blrInfo.dayLabel}
+                                  style={{
+                                    fontSize: '10px',
+                                    fontWeight: 700,
+                                    color: blrInfo.isSameDay ? '#059669' : '#d97706',
+                                    background: blrInfo.isSameDay ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.12)',
+                                    padding: '2px 6px',
+                                    borderRadius: '5px',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                    width: 'fit-content'
+                                  }}
+                                >
+                                  <Calendar size={10} />
+                                  {blrInfo.dateDisplay} ({blrInfo.isSameDay ? 'Same Day' : 'Next Day'})
+                                </span>
+                              );
+                            })()}
                           </div>
                         </td>
 
@@ -3241,6 +3270,21 @@ const Orders = () => {
                       </div>
                     </>
                   )}
+                  {(() => {
+                    const blrInfo = getBangaloreOrderDeliveryInfo(order, localStorage.getItem('zudo_admin_db_name') || '');
+                    if (!blrInfo) return null;
+                    return (
+                      <>
+                        <div style={{ width: '1px', height: '20px', background: 'var(--glass-border)' }}></div>
+                        <div>
+                          <span style={{ fontSize: '10px', color: 'var(--text-dim)', fontWeight: 700, textTransform: 'uppercase', display: 'block' }}>Expected Delivery (IST 10AM Rule)</span>
+                          <span style={{ fontSize: '12px', fontWeight: 700, color: blrInfo.isSameDay ? '#10b981' : '#f59e0b' }}>
+                            {blrInfo.dateDisplay} — {blrInfo.isSameDay ? 'Same Day' : 'Next Delivery Day'}
+                          </span>
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
 
                 {/* Right Side: Total, Status & Order-Level Actions */}
@@ -6105,6 +6149,18 @@ const Orders = () => {
                             {viewingOrder.deliverySlot?.startTime ? `${viewingOrder.deliverySlot.startTime} ${viewingOrder.deliverySlot.endTime && viewingOrder.deliverySlot.endTime !== '*' ? '- ' + viewingOrder.deliverySlot.endTime : ''}` : 'Standard Delivery'}
                           </span>
                         </div>
+                        {(() => {
+                          const blrInfo = getBangaloreOrderDeliveryInfo(viewingOrder, localStorage.getItem('zudo_admin_db_name') || '');
+                          if (!blrInfo) return null;
+                          return (
+                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'center' }}>
+                              <span style={{ color: 'var(--text-dim)' }}>Expected Delivery Date:</span>
+                              <span style={{ color: blrInfo.isSameDay ? '#10b981' : '#d97706', fontWeight: 700, textAlign: 'right' }}>
+                                {blrInfo.dateDisplay} ({blrInfo.dayLabel})
+                              </span>
+                            </div>
+                          );
+                        })()}
                         {viewingOrder.deliveryOtp && viewingOrder.orderStatus !== 'Delivered' && (
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', background: 'rgba(16, 185, 129, 0.08)', padding: '6px 10px', borderRadius: '8px' }}>
                             <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Delivery OTP:</span>
