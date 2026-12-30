@@ -512,7 +512,7 @@ const DistrictDeliveryInfo = () => {
                     placeholder="Filter locations..."
                     value={locationSearch}
                     onChange={(e) => setLocationSearch(e.target.value)}
-                    style={{ paddingLeft: '36px', height: '38px', fontSize: '0.85rem' }}
+                    style={{ padding: '0 14px 0 36px', height: '40px', fontSize: '0.85rem', lineHeight: 'normal' }}
                   />
                 </div>
               </div>
@@ -746,7 +746,7 @@ const DistrictDeliveryInfo = () => {
                     placeholder="Search saved info..."
                     value={listSearch}
                     onChange={(e) => setListSearch(e.target.value)}
-                    style={{ paddingLeft: '34px', height: '38px', width: '210px', fontSize: '0.85rem' }}
+                    style={{ padding: '0 14px 0 34px', height: '40px', width: '210px', fontSize: '0.85rem', lineHeight: 'normal' }}
                   />
                 </div>
 
@@ -754,7 +754,7 @@ const DistrictDeliveryInfo = () => {
                   className="input-field"
                   value={listDayFilter}
                   onChange={(e) => setListDayFilter(e.target.value)}
-                  style={{ height: '38px', width: '165px', fontSize: '0.85rem' }}
+                  style={{ padding: '0 12px', height: '40px', width: '165px', fontSize: '0.85rem', lineHeight: 'normal' }}
                 >
                   <option value="All">All Days</option>
                   {availableSavedDays.map((d) => (
@@ -768,7 +768,7 @@ const DistrictDeliveryInfo = () => {
                   className="input-field"
                   value={listLocationFilter}
                   onChange={(e) => setListLocationFilter(e.target.value)}
-                  style={{ height: '38px', width: '170px', fontSize: '0.85rem' }}
+                  style={{ padding: '0 12px', height: '40px', width: '170px', fontSize: '0.85rem', lineHeight: 'normal' }}
                 >
                   <option value="All">All Districts</option>
                   {locations.map((loc) => (
