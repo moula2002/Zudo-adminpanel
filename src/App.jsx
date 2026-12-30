@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { ThemeProvider } from './context/ThemeContext';
 import { SocketProvider } from './context/SocketContext';
 import DashboardLayout from './components/DashboardLayout';
+import OfflineBanner from './components/OfflineBanner';
 
 const RELOAD_STORAGE_KEY = 'zudo_chunk_reload_at';
 
@@ -144,6 +145,7 @@ function App() {
     <ThemeProvider>
       <SocketProvider>
         <Toaster position="top-right" toastOptions={{ duration: 3000, style: { background: 'var(--card-bg)', color: 'var(--text-main)', border: '1px solid var(--glass-border)', borderRadius: '16px' } }} />
+        <OfflineBanner />
         <Router>
           <ChunkErrorBoundary>
             <Suspense fallback={<PageLoader />}>

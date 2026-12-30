@@ -165,6 +165,9 @@ const setupInterceptors = (instance) => {
       }
       activeRequests = Math.max(0, activeRequests - 1);
       emitLoadState();
+      if (typeof window !== 'undefined' && navigator.onLine) {
+        window.dispatchEvent(new Event('zudo:network-online'));
+      }
       return response;
     },
     async (error) => {
@@ -207,6 +210,14 @@ const setupInterceptors = (instance) => {
       }
       activeRequests = Math.max(0, activeRequests - 1);
       emitLoadState();
+      if (
+        typeof window !== 'undefined' &&
+        !axios.isCancel(error) &&
+        !error.response &&
+        (typeof navigator !== 'undefined' && !navigator.onLine)
+      ) {
+        window.dispatchEvent(new Event('zudo:network-offline'));
+      }
       return Promise.reject(error);
     }
   );
