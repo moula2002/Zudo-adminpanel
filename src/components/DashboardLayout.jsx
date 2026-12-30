@@ -299,8 +299,9 @@ const DashboardLayout = ({ children }) => {
     });
   }, [location.pathname, menuItems]);
 
-  // Auto scroll active sidebar item into view smoothly on route change or initial load
+  // Auto scroll active sidebar item into view cleanly & smooth scroll page top on route change
   React.useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     if (navRef.current) {
       const activeEl = navRef.current.querySelector('[data-active="true"]');
       if (activeEl) {
@@ -374,7 +375,7 @@ const DashboardLayout = ({ children }) => {
         bottom: isMobile ? 0 : '16px',
         borderRadius: isMobile ? '0 24px 24px 0' : '16px',
         transform: isMobile ? (sidebarOpen ? 'translateX(0)' : 'translateX(-110%)') : 'none',
-        transition: 'width 0.3s cubic-bezier(0.4, 0, 0.2, 1), padding 0.3s ease, transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), margin 0.3s, height 0.3s, border-radius 0.3s',
+        transition: 'width 0.32s cubic-bezier(0.22, 1, 0.36, 1), padding 0.3s cubic-bezier(0.22, 1, 0.36, 1), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), margin 0.3s, height 0.3s, border-radius 0.3s',
         overflow: 'visible',
         boxSizing: 'border-box',
         background: isMobile ? (theme === 'dark' ? '#0f172a' : '#ffffff') : 'var(--glass-bg)',
@@ -468,6 +469,7 @@ const DashboardLayout = ({ children }) => {
             minHeight: 0,
             overflowY: 'auto',
             overflowX: 'hidden',
+            scrollBehavior: 'smooth',
             paddingRight: isSidebarCollapsed ? '0' : '6px',
             display: 'flex',
             flexDirection: 'column',
@@ -581,6 +583,7 @@ const DashboardLayout = ({ children }) => {
 
                 {hasChildren && isExpanded && !isSidebarCollapsed && (
                   <div
+                    className="submenu-smooth"
                     style={{
                       margin: '4px 0 6px 18px',
                       paddingLeft: '12px',
@@ -751,7 +754,7 @@ const DashboardLayout = ({ children }) => {
         overflowX: 'clip',
         boxSizing: 'border-box',
         scrollBehavior: 'smooth',
-        transition: 'margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1), padding 0.3s'
+        transition: 'margin-left 0.32s cubic-bezier(0.22, 1, 0.36, 1), padding 0.3s cubic-bezier(0.22, 1, 0.36, 1)'
       }}>
         <header style={{
           display: 'flex',
@@ -901,7 +904,9 @@ const DashboardLayout = ({ children }) => {
                 </button>
 
                 {locDropdownOpen && (
-                  <div style={{
+                  <div
+                    className="dropdown-smooth"
+                    style={{
                     position: 'absolute',
                     top: 'calc(100% + 8px)',
                     ...(isMobile ? { left: 0 } : { right: 0 }),
@@ -1095,7 +1100,9 @@ const DashboardLayout = ({ children }) => {
               <div className="skeleton-loader" style={{ width: '100%', maxWidth: '850px', height: '240px', background: 'var(--glass-bg)', borderRadius: '16px', marginTop: '24px' }} />
             </div>
           ) : (
-            children
+            <div key={location.pathname} className="page-transition-smooth">
+              {children}
+            </div>
           )}
         </div>
       </main>
