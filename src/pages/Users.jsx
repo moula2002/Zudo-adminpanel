@@ -1,6 +1,6 @@
 import toast from 'react-hot-toast';
 import React, { useState, useEffect } from 'react';
-import api from '../utils/api';
+import api, { clearApiCache } from '../utils/api';
 import { getFullUrl } from '../utils/media_utils';
 import { User, Mail, Shield, UserCheck, ShieldAlert, FileText, ShoppingBag, MessageSquare, ExternalLink, Search, Loader2, Calendar, Edit, Trash2, Ban, Download } from 'lucide-react';
 import * as XLSX from 'xlsx';
@@ -17,6 +17,8 @@ const Users = () => {
   
   const [editingUser, setEditingUser] = useState(null);
   const [editFormData, setEditFormData] = useState({ name: '', email: '', phone: '', password: '' });
+  const [confirmActionModal, setConfirmActionModal] = useState(null);
+  const [actionSubmitting, setActionSubmitting] = useState(false);
 
   useEffect(() => {
     fetchUsers();
@@ -59,26 +61,47 @@ const Users = () => {
     }
   };
 
-  const handleDelete = async (userId) => {
-    if (!window.confirm('Are you sure you want to delete this user?')) return;
-    try {
-      await api.delete(`/auth/users/${userId}`);
-      fetchUsers();
-    } catch (error) {
-      console.error('Error deleting user:', error);
-      toast.error(error.response?.data?.message || 'Error deleting user');
-    }
+  const handleDelete = (targetUserOrId) => {
+    const targetUser = typeof targetUserOrId === 'object'
+      ? targetUserOrId
+      : users.find(u => u._id === targetUserOrId) || { _id: targetUserOrId };
+    if (!targetUser?._id || actionSubmitting) return;
+    setConfirmActionModal({ type: 'delete', user: targetUser });
   };
 
-  const handleToggleBlock = async (userId, isBlocked) => {
-    const action = isBlocked ? 'unblock' : 'block';
-    if (!window.confirm(`Are you sure you want to ${action} this user?`)) return;
+  const handleToggleBlock = (targetUserOrId, isBlocked) => {
+    const targetUser = typeof targetUserOrId === 'object'
+      ? targetUserOrId
+      : users.find(u => u._id === targetUserOrId) || { _id: targetUserOrId, isBlocked };
+    if (!targetUser?._id || actionSubmitting) return;
+    setConfirmActionModal({
+      type: targetUser.isBlocked ? 'unblock' : 'block',
+      user: targetUser,
+    });
+  };
+
+  const executeConfirmAction = async () => {
+    if (!confirmActionModal?.user?._id || actionSubmitting) return;
+    const { type, user: targetUser } = confirmActionModal;
+    setActionSubmitting(true);
     try {
-      await api.put(`/auth/users/${userId}/block`);
+      if (type === 'delete') {
+        await api.delete(`/auth/users/${targetUser._id}`);
+        clearApiCache('/auth/users');
+        setUsers(prev => prev.filter(u => u._id !== targetUser._id));
+        toast.success(`User "${targetUser.name || targetUser.email || 'Account'}" deleted successfully!`);
+      } else {
+        await api.put(`/auth/users/${targetUser._id}/block`);
+        clearApiCache('/auth/users');
+        toast.success(`User "${targetUser.name || targetUser.email || 'Account'}" ${type === 'unblock' ? 'unblocked' : 'blocked'} successfully!`);
+      }
+      setConfirmActionModal(null);
       fetchUsers();
     } catch (error) {
-      console.error('Error blocking/unblocking user:', error);
-      toast.error(error.response?.data?.message || 'Error updating user status');
+      console.error('Error performing user action:', error);
+      toast.error(error.response?.data?.message || `Error ${type === 'delete' ? 'deleting' : 'updating'} user`);
+    } finally {
+      setActionSubmitting(false);
     }
   };
 
@@ -259,10 +282,10 @@ const Users = () => {
                     <button onClick={() => handleEdit(user)} title="Edit User" style={{ padding: '8px', borderRadius: '8px', background: 'rgba(59, 130, 246, 0.1)', border: 'none', color: '#3b82f6', cursor: 'pointer' }}>
                       <Edit size={18} />
                     </button>
-                    <button onClick={() => handleToggleBlock(user._id, user.isBlocked)} title={user.isBlocked ? "Unblock User" : "Block User"} style={{ padding: '8px', borderRadius: '8px', background: 'rgba(234, 179, 8, 0.1)', border: 'none', color: '#eab308', cursor: 'pointer' }}>
+                    <button onClick={() => handleToggleBlock(user, user.isBlocked)} title={user.isBlocked ? "Unblock User" : "Block User"} style={{ padding: '8px', borderRadius: '8px', background: 'rgba(234, 179, 8, 0.1)', border: 'none', color: '#eab308', cursor: 'pointer' }}>
                       <Ban size={18} />
                     </button>
-                    <button onClick={() => handleDelete(user._id)} title="Delete User" style={{ padding: '8px', borderRadius: '8px', background: 'rgba(239, 68, 68, 0.1)', border: 'none', color: '#ef4444', cursor: 'pointer' }}>
+                    <button onClick={() => handleDelete(user)} title="Delete User" style={{ padding: '8px', borderRadius: '8px', background: 'rgba(239, 68, 68, 0.1)', border: 'none', color: '#ef4444', cursor: 'pointer' }}>
                       <Trash2 size={18} />
                     </button>
                   </div>
@@ -328,6 +351,122 @@ const Users = () => {
                 <button type="submit" style={{ flex: 1, padding: '12px', borderRadius: '12px', border: 'none', background: 'var(--primary)', color: 'var(--text-main)', cursor: 'pointer' }}>Save Changes</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Custom Delete / Block User Confirmation Modal */}
+      {confirmActionModal && (
+        <div
+          onClick={() => {
+            if (!actionSubmitting) setConfirmActionModal(null);
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.72)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1100,
+            padding: '20px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="dropdown-smooth"
+            style={{
+              background: 'var(--bg-sidebar, #ffffff)',
+              padding: '28px',
+              borderRadius: '24px',
+              border: '1px solid var(--glass-border)',
+              width: '420px',
+              maxWidth: '100%',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.28)',
+              textAlign: 'center',
+            }}
+          >
+            <div
+              style={{
+                width: '52px',
+                height: '52px',
+                borderRadius: '26px',
+                background: confirmActionModal.type === 'delete' ? 'rgba(239, 68, 68, 0.12)' : 'rgba(245, 158, 11, 0.14)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                margin: '0 auto 16px',
+                color: confirmActionModal.type === 'delete' ? '#ef4444' : '#f59e0b',
+              }}
+            >
+              {confirmActionModal.type === 'delete' ? <Trash2 size={24} /> : <Ban size={24} />}
+            </div>
+            <h3 style={{ fontSize: '19px', fontWeight: 800, color: 'var(--text-main)', margin: '0 0 8px' }}>
+              {confirmActionModal.type === 'delete'
+                ? 'Confirm User Deletion'
+                : confirmActionModal.type === 'unblock'
+                ? 'Confirm Unblock User'
+                : 'Confirm Block User'}
+            </h3>
+            <p style={{ color: 'var(--text-dim)', fontSize: '14px', marginBottom: '24px', lineHeight: 1.5 }}>
+              Are you sure you want to {confirmActionModal.type === 'delete' ? 'permanently delete' : confirmActionModal.type}{' '}
+              {confirmActionModal.user?.name ? (
+                <strong style={{ color: 'var(--text-main)' }}>"{confirmActionModal.user.name}"</strong>
+              ) : (
+                'this user'
+              )}
+              {confirmActionModal.type === 'delete' ? '? This action cannot be undone.' : '?'}
+            </p>
+            <div style={{ display: 'flex', gap: '12px' }}>
+              <button
+                type="button"
+                disabled={actionSubmitting}
+                onClick={() => setConfirmActionModal(null)}
+                style={{
+                  flex: 1,
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: '1px solid var(--glass-border)',
+                  background: 'var(--input-bg)',
+                  color: 'var(--text-main)',
+                  fontWeight: 600,
+                  cursor: actionSubmitting ? 'not-allowed' : 'pointer',
+                  opacity: actionSubmitting ? 0.6 : 1,
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={actionSubmitting}
+                onClick={executeConfirmAction}
+                style={{
+                  flex: 1,
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: 'none',
+                  background: confirmActionModal.type === 'delete' ? '#ef4444' : '#f59e0b',
+                  color: '#ffffff',
+                  fontWeight: 700,
+                  cursor: actionSubmitting ? 'not-allowed' : 'pointer',
+                  opacity: actionSubmitting ? 0.8 : 1,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                }}
+              >
+                {actionSubmitting ? <Loader2 size={16} className="animate-spin" /> : null}
+                {actionSubmitting
+                  ? 'Processing...'
+                  : confirmActionModal.type === 'delete'
+                  ? 'Delete User'
+                  : confirmActionModal.type === 'unblock'
+                  ? 'Unblock'
+                  : 'Block'}
+              </button>
+            </div>
           </div>
         </div>
       )}
