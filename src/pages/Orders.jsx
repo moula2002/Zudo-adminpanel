@@ -195,6 +195,7 @@ const Orders = () => {
   const [statusOtpInput, setStatusOtpInput] = useState('');
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteOrderId, setDeleteOrderId] = useState(null);
+  const [deletingOrder, setDeletingOrder] = useState(false);
   const [showReturnDriverModal, setShowReturnDriverModal] = useState(false);
   const [returnDriverActionData, setReturnDriverActionData] = useState({ orderId: null });
   const [returnDriverIdInput, setReturnDriverIdInput] = useState('');
@@ -943,22 +944,33 @@ const Orders = () => {
 
   const confirmDeleteOrder = async () => {
     const idToDelete = deleteOrderId;
-    if (!idToDelete) return;
-    setShowDeleteModal(false);
-    setDeleteOrderId(null);
+    if (!idToDelete || deletingOrder) return;
+    const targetOrder = orders.find(o => o._id === idToDelete);
+    const orderLabel = getOrderSnbId(targetOrder) !== '-' ? getOrderSnbId(targetOrder) : `#${String(idToDelete).slice(-6).toUpperCase()}`;
+
+    setDeletingOrder(true);
     try {
       await axios.delete(`/orders/admin/${idToDelete}`);
-      fetchOrders();
-    } catch (error) {
-      if (error.response && error.response.status === 404) {
-        fetchOrders();
-      } else {
-        console.error('Failed to delete order:', error);
-        toast.error('Failed to delete order');
-      }
-    } finally {
+      clearApiCache('/orders');
+      setOrders(prev => prev.filter(o => o._id !== idToDelete));
       setShowDeleteModal(false);
       setDeleteOrderId(null);
+      toast.success(`Order ${orderLabel} deleted successfully!`, { duration: 4000 });
+      fetchOrders(true);
+    } catch (error) {
+      if (error.response && error.response.status === 404) {
+        clearApiCache('/orders');
+        setOrders(prev => prev.filter(o => o._id !== idToDelete));
+        setShowDeleteModal(false);
+        setDeleteOrderId(null);
+        toast.success(`Order ${orderLabel} deleted successfully!`, { duration: 4000 });
+        fetchOrders(true);
+      } else {
+        console.error('Failed to delete order:', error);
+        toast.error(error?.response?.data?.message || 'Failed to delete order');
+      }
+    } finally {
+      setDeletingOrder(false);
     }
   };
 
@@ -5882,48 +5894,64 @@ const Orders = () => {
       {showDeleteModal && (
         <div style={{
           position: 'fixed', inset: 0,
-          background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
+          background: 'rgba(15, 23, 42, 0.72)', backdropFilter: 'blur(6px)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: '20px'
         }}>
-          <div style={{
-            background: 'var(--card-bg)', padding: '24px', borderRadius: '24px',
-            border: '1px solid var(--glass-border)', width: '400px', maxWidth: '90%',
-            boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)', textAlign: 'center'
+          <div className="dropdown-smooth" style={{
+            background: 'var(--bg-sidebar, #ffffff)', padding: '28px', borderRadius: '24px',
+            border: '1px solid var(--glass-border)', width: '420px', maxWidth: '100%',
+            boxShadow: '0 25px 50px -12px rgba(0,0,0,0.28)', textAlign: 'center'
           }}>
             <div style={{
-              width: '48px', height: '48px', borderRadius: '24px', background: 'rgba(239, 68, 68, 0.1)',
+              width: '52px', height: '52px', borderRadius: '26px', background: 'rgba(239, 68, 68, 0.12)',
               display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px',
               color: '#ef4444'
             }}>
               <Trash2 size={24} />
             </div>
-            <h3 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-main)', marginBottom: '8px' }}>
-              Confirm Deletion
+            <h3 style={{ fontSize: '19px', fontWeight: 800, color: 'var(--text-main)', marginBottom: '8px' }}>
+              Confirm Order Deletion
             </h3>
             <p style={{ color: 'var(--text-dim)', fontSize: '14px', marginBottom: '24px', lineHeight: '1.5' }}>
-              Are you sure you want to permanently delete this order? This action cannot be undone.
+              Are you sure you want to permanently delete{' '}
+              <strong style={{ color: 'var(--text-main)' }}>
+                {(() => {
+                  const o = orders.find(x => x._id === deleteOrderId);
+                  const lbl = o ? getOrderSnbId(o) : '';
+                  return lbl && lbl !== '-' ? `Order ${lbl}` : 'this order';
+                })()}
+              </strong>
+              ? This action cannot be undone.
             </p>
             <div style={{ display: 'flex', gap: '12px' }}>
               <button
+                type="button"
+                disabled={deletingOrder}
                 onClick={() => {
                   setShowDeleteModal(false);
                   setDeleteOrderId(null);
                 }}
                 style={{
                   flex: 1, padding: '12px', borderRadius: '12px', border: '1px solid var(--glass-border)',
-                  background: 'transparent', color: 'var(--text-main)', fontWeight: 600, cursor: 'pointer'
+                  background: 'var(--input-bg)', color: 'var(--text-main)', fontWeight: 600,
+                  cursor: deletingOrder ? 'not-allowed' : 'pointer', opacity: deletingOrder ? 0.6 : 1
                 }}
               >
                 Cancel
               </button>
               <button
+                type="button"
+                disabled={deletingOrder}
                 onClick={confirmDeleteOrder}
                 style={{
                   flex: 1, padding: '12px', borderRadius: '12px', border: 'none',
-                  background: '#ef4444', color: '#fff', fontWeight: 600, cursor: 'pointer'
+                  background: '#ef4444', color: '#fff', fontWeight: 700,
+                  cursor: deletingOrder ? 'not-allowed' : 'pointer', opacity: deletingOrder ? 0.8 : 1,
+                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
                 }}
               >
-                Delete
+                {deletingOrder ? <Loader2 size={16} className="animate-spin" /> : null}
+                {deletingOrder ? 'Deleting...' : 'Delete Order'}
               </button>
             </div>
           </div>
