@@ -383,6 +383,8 @@ const Sellers = () => {
 
   const [showEdit, setShowEdit] = useState(false);
   const [editData, setEditData] = useState(null);
+  const [deleteSellerTarget, setDeleteSellerTarget] = useState(null);
+  const [deletingSeller, setDeletingSeller] = useState(false);
   const [editPickupLocation, setEditPickupLocation] = useState(null);
   const [editPassword, setEditPassword] = useState('');
   const [showCreatePassword, setShowCreatePassword] = useState(false);
@@ -731,18 +733,32 @@ const Sellers = () => {
     }
   };
 
-  const handleDeleteSeller = async (id) => {
-    if (!window.confirm('Are you sure you want to permanently delete this seller account? This action cannot be undone.')) return;
-    setLoading(true);
+  const handleDeleteSeller = (sellerOrId) => {
+    const target = typeof sellerOrId === 'object'
+      ? sellerOrId
+      : sellers.find((s) => s._id === sellerOrId) || { _id: sellerOrId };
+    if (!target?._id) return;
+    setDeleteSellerTarget(target);
+  };
+
+  const confirmDeleteSeller = async () => {
+    if (!deleteSellerTarget?._id || deletingSeller) return;
+    setDeletingSeller(true);
     setStatus({ type: '', message: '' });
     try {
-      await api.delete(`/sellers/${id}`);
+      await api.delete(`/sellers/${deleteSellerTarget._id}`);
+      clearApiCache('/sellers');
+      setSellers((prev) => prev.filter((s) => s._id !== deleteSellerTarget._id));
       setStatus({ type: 'success', message: 'Seller account deleted successfully!' });
+      toast.success('Seller account deleted successfully!');
+      setDeleteSellerTarget(null);
       fetchSellers();
     } catch (err) {
-      setStatus({ type: 'error', message: err.response?.data?.message || 'Failed to delete seller.' });
+      const msg = err.response?.data?.message || 'Failed to delete seller.';
+      setStatus({ type: 'error', message: msg });
+      toast.error(msg);
     } finally {
-      setLoading(false);
+      setDeletingSeller(false);
     }
   };
 
@@ -2714,7 +2730,7 @@ const Sellers = () => {
                                 <Edit2 size={12} /> Edit
                               </button>
                               <button
-                                onClick={() => handleDeleteSeller(seller._id)}
+                                onClick={() => handleDeleteSeller(seller)}
                                 style={{
                                   background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.2)', color: '#ef4444',
                                   padding: '8px', borderRadius: '10px', cursor: 'pointer',
@@ -3243,6 +3259,114 @@ const Sellers = () => {
                 </div>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Custom Delete Seller Confirmation Modal */}
+      {deleteSellerTarget && (
+        <div
+          onClick={() => {
+            if (!deletingSeller) setDeleteSellerTarget(null);
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.72)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1100,
+            padding: '20px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="dropdown-smooth"
+            style={{
+              background: 'var(--bg-sidebar, #ffffff)',
+              padding: '28px',
+              borderRadius: '24px',
+              border: '1px solid var(--glass-border)',
+              width: '430px',
+              maxWidth: '100%',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.28)',
+              textAlign: 'center',
+            }}
+          >
+            <div
+              style={{
+                width: '52px',
+                height: '52px',
+                borderRadius: '26px',
+                background: 'rgba(239, 68, 68, 0.12)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                margin: '0 auto 16px',
+                color: '#ef4444',
+              }}
+            >
+              <Trash2 size={24} />
+            </div>
+            <h3 style={{ fontSize: '19px', fontWeight: 800, color: 'var(--text-main)', margin: '0 0 8px' }}>
+              Confirm Seller Deletion
+            </h3>
+            <p style={{ color: 'var(--text-dim)', fontSize: '14px', marginBottom: '24px', lineHeight: 1.5 }}>
+              Are you sure you want to permanently delete{' '}
+              {(deleteSellerTarget.businessName || deleteSellerTarget.name) ? (
+                <strong style={{ color: 'var(--text-main)' }}>
+                  "{deleteSellerTarget.businessName || deleteSellerTarget.name}"
+                </strong>
+              ) : (
+                'this seller account'
+              )}
+              ? This action cannot be undone.
+            </p>
+            <div style={{ display: 'flex', gap: '12px' }}>
+              <button
+                type="button"
+                disabled={deletingSeller}
+                onClick={() => setDeleteSellerTarget(null)}
+                style={{
+                  flex: 1,
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: '1px solid var(--glass-border)',
+                  background: 'var(--input-bg)',
+                  color: 'var(--text-main)',
+                  fontWeight: 600,
+                  cursor: deletingSeller ? 'not-allowed' : 'pointer',
+                  opacity: deletingSeller ? 0.6 : 1,
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingSeller}
+                onClick={confirmDeleteSeller}
+                style={{
+                  flex: 1,
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: 'none',
+                  background: '#ef4444',
+                  color: '#ffffff',
+                  fontWeight: 700,
+                  cursor: deletingSeller ? 'not-allowed' : 'pointer',
+                  opacity: deletingSeller ? 0.8 : 1,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                }}
+              >
+                {deletingSeller ? <Loader2 size={16} className="animate-spin" /> : null}
+                {deletingSeller ? 'Deleting...' : 'Delete Seller'}
+              </button>
+            </div>
           </div>
         </div>
       )}
