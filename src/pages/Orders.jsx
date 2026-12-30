@@ -203,35 +203,61 @@ const Orders = () => {
   const [activeTab, setActiveTab] = useState('All');
   const statusTabsRef = React.useRef(null);
   const tableScrollRef = React.useRef(null);
+  const topScrollRef = React.useRef(null);
   const floatingScrollRef = React.useRef(null);
   const isSyncingScrollRef = React.useRef(false);
   const [floatingBarState, setFloatingBarState] = useState({
     visible: false,
+    hasOverflow: false,
     left: 0,
     width: 0,
     scrollWidth: 0
   });
 
+  const syncAllHorizontalScroll = React.useCallback((sourceKey, scrollLeftValue) => {
+    if (isSyncingScrollRef.current) return;
+    isSyncingScrollRef.current = true;
+    const refs = {
+      table: tableScrollRef.current,
+      top: topScrollRef.current,
+      floating: floatingScrollRef.current,
+    };
+    Object.entries(refs).forEach(([key, node]) => {
+      if (key !== sourceKey && node && Math.abs(node.scrollLeft - scrollLeftValue) > 0.5) {
+        node.scrollLeft = scrollLeftValue;
+      }
+    });
+    requestAnimationFrame(() => {
+      isSyncingScrollRef.current = false;
+    });
+  }, []);
+
   const updateFloatingScrollbar = React.useCallback(() => {
     const el = tableScrollRef.current;
-    if (!el || isMobile || viewMode !== 'table') {
-      setFloatingBarState(prev => (prev.visible ? { ...prev, visible: false } : prev));
+    if (!el || viewMode !== 'table') {
+      setFloatingBarState(prev => (prev.visible || prev.hasOverflow ? { ...prev, visible: false, hasOverflow: false } : prev));
       return;
     }
     const rect = el.getBoundingClientRect();
     const hasOverflow = el.scrollWidth > el.clientWidth + 2;
-    const isTableInView = rect.top < window.innerHeight - 40 && rect.bottom > window.innerHeight - 4;
-    const nextVisible = hasOverflow && isTableInView;
+    const isTableInView = rect.top < window.innerHeight - 60 && rect.bottom > 100;
+    const nextVisible = !isMobile && hasOverflow && isTableInView && rect.bottom > window.innerHeight - 16;
 
     setFloatingBarState({
       visible: nextVisible,
-      left: rect.left,
+      hasOverflow,
+      left: Math.max(0, rect.left),
       width: rect.width,
       scrollWidth: el.scrollWidth
     });
 
-    if (nextVisible && floatingScrollRef.current && floatingScrollRef.current.scrollLeft !== el.scrollLeft) {
-      floatingScrollRef.current.scrollLeft = el.scrollLeft;
+    if (hasOverflow) {
+      if (topScrollRef.current && Math.abs(topScrollRef.current.scrollLeft - el.scrollLeft) > 0.5) {
+        topScrollRef.current.scrollLeft = el.scrollLeft;
+      }
+      if (nextVisible && floatingScrollRef.current && Math.abs(floatingScrollRef.current.scrollLeft - el.scrollLeft) > 0.5) {
+        floatingScrollRef.current.scrollLeft = el.scrollLeft;
+      }
     }
   }, [isMobile, viewMode]);
 
@@ -245,6 +271,9 @@ const Orders = () => {
     if (typeof ResizeObserver !== 'undefined' && tableScrollRef.current) {
       resizeObserver = new ResizeObserver(updateFloatingScrollbar);
       resizeObserver.observe(tableScrollRef.current);
+      if (tableScrollRef.current.firstElementChild) {
+        resizeObserver.observe(tableScrollRef.current.firstElementChild);
+      }
     }
 
     return () => {
@@ -253,28 +282,31 @@ const Orders = () => {
       window.removeEventListener('resize', updateFloatingScrollbar);
       if (resizeObserver) resizeObserver.disconnect();
     };
-  }, [updateFloatingScrollbar, orders, activeTab, viewMode, isMobile]);
+  }, [updateFloatingScrollbar, orders, activeTab, activeType, dateFilter, paymentFilter, searchQuery, viewMode, isMobile]);
 
   const handleTableScroll = () => {
-    if (isSyncingScrollRef.current) return;
-    if (tableScrollRef.current && floatingScrollRef.current) {
-      isSyncingScrollRef.current = true;
-      floatingScrollRef.current.scrollLeft = tableScrollRef.current.scrollLeft;
-      requestAnimationFrame(() => {
-        isSyncingScrollRef.current = false;
-      });
+    if (tableScrollRef.current) {
+      syncAllHorizontalScroll('table', tableScrollRef.current.scrollLeft);
+    }
+  };
+
+  const handleTopScroll = () => {
+    if (topScrollRef.current) {
+      syncAllHorizontalScroll('top', topScrollRef.current.scrollLeft);
     }
   };
 
   const handleFloatingScroll = () => {
-    if (isSyncingScrollRef.current) return;
-    if (tableScrollRef.current && floatingScrollRef.current) {
-      isSyncingScrollRef.current = true;
-      tableScrollRef.current.scrollLeft = floatingScrollRef.current.scrollLeft;
-      requestAnimationFrame(() => {
-        isSyncingScrollRef.current = false;
-      });
+    if (floatingScrollRef.current) {
+      syncAllHorizontalScroll('floating', floatingScrollRef.current.scrollLeft);
     }
+  };
+
+  const scrollTableSideways = (direction) => {
+    const el = tableScrollRef.current;
+    if (!el) return;
+    const step = direction === 'left' ? -360 : 360;
+    el.scrollBy({ left: step, behavior: 'smooth' });
   };
 
   useEffect(() => {
@@ -2542,7 +2574,8 @@ const Orders = () => {
 
       {/* Orders List */}
       {viewMode === 'table' ? (
-        <div className="glass-card" style={{ borderRadius: '24px', overflow: 'hidden', maxWidth: '100%', boxSizing: 'border-box' }}>
+        <>
+        <div className="glass-card no-hover-lift" style={{ borderRadius: '24px', overflow: 'hidden', width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box' }}>
           {isMobile && (
             <div style={{
               padding: '8px 16px',
@@ -2563,12 +2596,82 @@ const Orders = () => {
               <h3 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-dim)' }}>No orders match the selected criteria</h3>
             </div>
           ) : (
-            <div
-              ref={tableScrollRef}
-              onScroll={handleTableScroll}
-              style={{ overflowX: 'auto', maxWidth: '100%', WebkitOverflowScrolling: 'touch' }}
-              className="custom-scrollbar"
-            >
+            <>
+              {floatingBarState.hasOverflow && (
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  padding: '8px 16px',
+                  borderBottom: '1px solid var(--glass-border)',
+                  background: 'var(--card-bg)'
+                }}>
+                  <button
+                    type="button"
+                    onClick={() => scrollTableSideways('left')}
+                    aria-label="Scroll orders table left"
+                    title="Scroll Left"
+                    style={{
+                      width: '28px',
+                      height: '28px',
+                      minWidth: '28px',
+                      borderRadius: '8px',
+                      border: '1px solid var(--glass-border)',
+                      background: 'var(--glass-bg)',
+                      color: 'var(--text-main)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      flexShrink: 0
+                    }}
+                  >
+                    <ChevronLeft size={15} />
+                  </button>
+                  <div
+                    ref={topScrollRef}
+                    onScroll={handleTopScroll}
+                    className="orders-hscroll"
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      overflowX: 'auto',
+                      overflowY: 'hidden',
+                      height: '12px'
+                    }}
+                  >
+                    <div style={{ width: `${floatingBarState.scrollWidth}px`, height: '1px' }} />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => scrollTableSideways('right')}
+                    aria-label="Scroll orders table right"
+                    title="Scroll Right"
+                    style={{
+                      width: '28px',
+                      height: '28px',
+                      minWidth: '28px',
+                      borderRadius: '8px',
+                      border: '1px solid var(--glass-border)',
+                      background: 'var(--glass-bg)',
+                      color: 'var(--text-main)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      flexShrink: 0
+                    }}
+                  >
+                    <ChevronRight size={15} />
+                  </button>
+                </div>
+              )}
+              <div
+                ref={tableScrollRef}
+                onScroll={handleTableScroll}
+                style={{ overflowX: 'auto', width: '100%', maxWidth: '100%', minWidth: 0, WebkitOverflowScrolling: 'touch' }}
+                className="orders-hscroll"
+              >
               <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '1180px' }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--glass-border)', background: 'var(--card-bg)' }}>
@@ -3199,33 +3302,90 @@ const Orders = () => {
                 </tbody>
               </table>
             </div>
+            </>
           )}
+        </div>
 
           {/* Desktop Floating Horizontal Scrollbar Line */}
           {floatingBarState.visible && (
             <div
-              ref={floatingScrollRef}
-              onScroll={handleFloatingScroll}
-              className="custom-scrollbar"
               style={{
                 position: 'fixed',
-                bottom: '4px',
+                bottom: '8px',
                 left: `${floatingBarState.left}px`,
                 width: `${floatingBarState.width}px`,
-                zIndex: 40,
-                overflowX: 'auto',
-                overflowY: 'hidden',
-                height: '12px',
+                zIndex: 45,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '5px 10px',
                 borderRadius: '999px',
-                background: 'rgba(255, 255, 255, 0.85)',
-                backdropFilter: 'blur(6px)',
-                boxShadow: '0 2px 10px rgba(0, 0, 0, 0.08)'
+                background: 'var(--card-bg)',
+                border: '1px solid var(--glass-border)',
+                backdropFilter: 'blur(8px)',
+                boxShadow: '0 6px 20px rgba(15, 23, 42, 0.16)',
+                boxSizing: 'border-box'
               }}
             >
-              <div style={{ width: `${floatingBarState.scrollWidth}px`, height: '1px' }} />
+              <button
+                type="button"
+                onClick={() => scrollTableSideways('left')}
+                aria-label="Scroll orders table left"
+                style={{
+                  width: '24px',
+                  height: '24px',
+                  minWidth: '24px',
+                  borderRadius: '999px',
+                  border: '1px solid var(--glass-border)',
+                  background: 'var(--glass-bg)',
+                  color: 'var(--text-main)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  flexShrink: 0
+                }}
+              >
+                <ChevronLeft size={14} />
+              </button>
+              <div
+                ref={floatingScrollRef}
+                onScroll={handleFloatingScroll}
+                className="orders-hscroll"
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  overflowX: 'auto',
+                  overflowY: 'hidden',
+                  height: '12px'
+                }}
+              >
+                <div style={{ width: `${floatingBarState.scrollWidth}px`, height: '1px' }} />
+              </div>
+              <button
+                type="button"
+                onClick={() => scrollTableSideways('right')}
+                aria-label="Scroll orders table right"
+                style={{
+                  width: '24px',
+                  height: '24px',
+                  minWidth: '24px',
+                  borderRadius: '999px',
+                  border: '1px solid var(--glass-border)',
+                  background: 'var(--glass-bg)',
+                  color: 'var(--text-main)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  flexShrink: 0
+                }}
+              >
+                <ChevronRight size={14} />
+              </button>
             </div>
           )}
-        </div>
+        </>
       ) : (
         /* Cards View */
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>

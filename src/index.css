@@ -184,8 +184,41 @@ select optgroup {
 div:has(> table) {
   overflow-x: auto !important;
   max-width: 100% !important;
-  scroll-behavior: smooth;
   -webkit-overflow-scrolling: touch;
+}
+
+.no-hover-lift,
+.no-hover-lift:hover {
+  transform: none !important;
+}
+
+.orders-hscroll {
+  overflow-x: auto !important;
+  scroll-behavior: auto !important;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: auto;
+  scrollbar-color: rgba(99, 102, 241, 0.55) rgba(148, 163, 184, 0.16);
+}
+
+.orders-hscroll::-webkit-scrollbar {
+  height: 10px;
+  width: 8px;
+}
+
+.orders-hscroll::-webkit-scrollbar-track {
+  background: rgba(148, 163, 184, 0.16);
+  border-radius: 9999px;
+}
+
+.orders-hscroll::-webkit-scrollbar-thumb {
+  background: rgba(99, 102, 241, 0.5);
+  border-radius: 9999px;
+}
+
+.orders-hscroll::-webkit-scrollbar-thumb:hover,
+.orders-hscroll::-webkit-scrollbar-thumb:active {
+  background: rgba(99, 102, 241, 0.85);
 }
 
 table th, table td {
@@ -204,7 +237,6 @@ table tbody tr {
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -215,17 +247,16 @@ table tbody tr {
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
   }
 }
 
 .page-transition-smooth {
-  animation: zudoPageEnter 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: zudoPageEnter 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .dropdown-smooth,
 .submenu-smooth {
-  animation: zudoDropdownIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: zudoDropdownIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Global and Component Custom Scrollbar */

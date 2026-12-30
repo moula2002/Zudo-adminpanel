@@ -17,13 +17,16 @@ import {
 } from 'lucide-react';
 
 const DEFAULT_DELIVERY_DAYS = [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
+  '1 Day',
+  '2 Days',
+  '3 Days',
+  '4 Days',
+  '5 Days',
+  '6 Days',
+  '7 Days',
+  '8 Days',
+  '9 Days',
+  '10 Days',
 ];
 
 const DistrictDeliveryInfo = () => {
@@ -200,7 +203,10 @@ const DistrictDeliveryInfo = () => {
 
   const handleEditRecord = (rec) => {
     const rawDay = String(rec.deliveryDay || rec.deliveryInfo || '').trim().toLowerCase();
-    const matchedDay = deliveryDays.find((d) => d.toLowerCase() === rawDay) || '';
+    const compactDay = rawDay.replace(/\s+/g, '');
+    const matchedDay = deliveryDays.find(
+      (d) => d.toLowerCase() === rawDay || d.toLowerCase().replace(/\s+/g, '') === compactDay
+    ) || '';
     setSelectedDay(matchedDay);
     setSelectedLocationId(String(rec.locationId));
     setEditingRecordId(rec._id);
@@ -390,7 +396,7 @@ const DistrictDeliveryInfo = () => {
                     Step 1
                   </span>
                   <h2 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-                    Delivery Day
+                    Delivery Days
                   </h2>
                 </div>
 
@@ -427,7 +433,7 @@ const DistrictDeliveryInfo = () => {
                   marginBottom: '8px',
                 }}
               >
-                Select Delivery Day *
+                Select Delivery Days *
               </label>
               <select
                 className="input-field"
@@ -442,7 +448,7 @@ const DistrictDeliveryInfo = () => {
                 }}
               >
                 <option value="" disabled>
-                  Select Delivery Day
+                  Select Delivery Days
                 </option>
                 {deliveryDays.map((day) => (
                   <option key={day} value={day}>
