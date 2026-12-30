@@ -16,14 +16,25 @@ import {
   X,
 } from 'lucide-react';
 
+const DEFAULT_DELIVERY_DAYS = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
+
 const DistrictDeliveryInfo = () => {
   const [locations, setLocations] = useState([]);
   const [records, setRecords] = useState([]);
+  const [deliveryDays, setDeliveryDays] = useState(DEFAULT_DELIVERY_DAYS);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  // Manual Delivery Day text input -> District/Location -> Save
-  const [deliveryDayText, setDeliveryDayText] = useState('');
+  // Delivery Day dropdown -> District/Location -> Save
+  const [selectedDay, setSelectedDay] = useState('');
   const [selectedLocationId, setSelectedLocationId] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [editingRecordId, setEditingRecordId] = useState(null);
@@ -72,6 +83,11 @@ const DistrictDeliveryInfo = () => {
       }
       setLocations(activeLocations);
 
+      const serverDays = Array.isArray(infoRes?.data?.days) && infoRes.data.days.length > 0
+        ? infoRes.data.days
+        : DEFAULT_DELIVERY_DAYS;
+      setDeliveryDays(serverDays);
+
       const items = Array.isArray(infoRes?.data?.items) ? infoRes.data.items : [];
       setRecords(items);
     } catch (error) {
@@ -110,10 +126,10 @@ const DistrictDeliveryInfo = () => {
     return counts;
   }, [records]);
 
-  // Dynamic unique list of delivery days saved across records for filter dropdown
+  // Canonical delivery days plus any additional saved values for filter dropdown
   const availableSavedDays = useMemo(() => {
-    const seen = new Set();
-    const list = [];
+    const seen = new Set(deliveryDays);
+    const list = [...deliveryDays];
     records.forEach((rec) => {
       const d = String(rec?.deliveryDay || '').trim();
       if (d && !seen.has(d)) {
@@ -122,7 +138,7 @@ const DistrictDeliveryInfo = () => {
       }
     });
     return list;
-  }, [records]);
+  }, [deliveryDays, records]);
 
   const selectedLocationObj = useMemo(
     () => locations.find((l) => String(l._id) === String(selectedLocationId)) || null,
@@ -154,7 +170,7 @@ const DistrictDeliveryInfo = () => {
     });
   }, [records, listDayFilter, listLocationFilter, listSearch]);
 
-  const normalizedTypedDay = deliveryDayText.replace(/\s+/g, ' ').trim();
+  const normalizedTypedDay = selectedDay.trim();
   const existingRuleForSelection = useMemo(() => {
     if (!normalizedTypedDay || !selectedLocationId) return null;
     return recordByDayAndLocation.get(`${normalizedTypedDay.toLowerCase()}::${selectedLocationId}`) || null;
@@ -170,20 +186,22 @@ const DistrictDeliveryInfo = () => {
     // Always clear previous edit state so switching districts never carries over an old record ID
     setEditingRecordId(null);
     if (wasEditing) {
-      setDeliveryDayText('');
+      setSelectedDay('');
     }
     setIsActive(true);
   };
 
   const handleClearForm = () => {
-    setDeliveryDayText('');
+    setSelectedDay('');
     setSelectedLocationId('');
     setIsActive(true);
     setEditingRecordId(null);
   };
 
   const handleEditRecord = (rec) => {
-    setDeliveryDayText(rec.deliveryDay || rec.deliveryInfo || '');
+    const rawDay = String(rec.deliveryDay || rec.deliveryInfo || '').trim().toLowerCase();
+    const matchedDay = deliveryDays.find((d) => d.toLowerCase() === rawDay) || '';
+    setSelectedDay(matchedDay);
     setSelectedLocationId(String(rec.locationId));
     setEditingRecordId(rec._id);
     setIsActive(rec.isActive !== false);
@@ -194,9 +212,9 @@ const DistrictDeliveryInfo = () => {
 
   const handleSave = async (e) => {
     e.preventDefault();
-    const cleanedDay = deliveryDayText.replace(/\s+/g, ' ').trim();
+    const cleanedDay = selectedDay.trim();
     if (!cleanedDay) {
-      toast.error('Please enter a delivery day / schedule.');
+      toast.error('Please select a delivery day.');
       return;
     }
     if (!selectedLocationId) {
@@ -223,7 +241,7 @@ const DistrictDeliveryInfo = () => {
       toast.success(res?.data?.message || 'Delivery information saved successfully.');
       clearApiCache('/district-delivery-info');
       setEditingRecordId(null);
-      setDeliveryDayText('');
+      setSelectedDay('');
       setIsActive(true);
       await fetchInitialData(true);
     } catch (error) {
@@ -242,7 +260,7 @@ const DistrictDeliveryInfo = () => {
       clearApiCache('/district-delivery-info');
       if (editingRecordId === id) {
         setEditingRecordId(null);
-        setDeliveryDayText('');
+        setSelectedDay('');
         setIsActive(true);
       }
       setDeleteConfirmId(null);
@@ -289,7 +307,7 @@ const DistrictDeliveryInfo = () => {
                 District-Wise Delivery Management
               </h1>
               <p style={{ fontSize: '0.875rem', color: 'var(--text-dim)', margin: '4px 0 0' }}>
-                Enter delivery day schedule manually and configure district-wise delivery information for customers.
+                Select a delivery day and configure district-wise delivery information for customers.
               </p>
             </div>
           </div>
@@ -353,7 +371,7 @@ const DistrictDeliveryInfo = () => {
               gap: '24px',
             }}
           >
-            {/* Step 1: Manual Delivery Day Input */}
+            {/* Step 1: Delivery Day Dropdown */}
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '12px', flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -372,11 +390,11 @@ const DistrictDeliveryInfo = () => {
                     Step 1
                   </span>
                   <h2 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-                    Delivery Day / Schedule
+                    Delivery Day
                   </h2>
                 </div>
 
-                {(deliveryDayText || selectedLocationId || editingRecordId) && (
+                {(selectedDay || selectedLocationId || editingRecordId) && (
                   <button
                     type="button"
                     onClick={handleClearForm}
@@ -409,15 +427,12 @@ const DistrictDeliveryInfo = () => {
                   marginBottom: '8px',
                 }}
               >
-                Enter Delivery Day / Schedule *
+                Select Delivery Day *
               </label>
-              <input
-                type="text"
+              <select
                 className="input-field"
-                value={deliveryDayText}
-                onChange={(e) => setDeliveryDayText(e.target.value)}
-                placeholder="Type delivery day or schedule (e.g. Wednesday, Wednesday & Saturday, Every Tuesday)"
-                maxLength={120}
+                value={selectedDay}
+                onChange={(e) => setSelectedDay(e.target.value)}
                 required
                 style={{
                   width: '100%',
@@ -425,7 +440,16 @@ const DistrictDeliveryInfo = () => {
                   fontSize: '0.95rem',
                   fontWeight: 600,
                 }}
-              />
+              >
+                <option value="" disabled>
+                  Select Delivery Day
+                </option>
+                {deliveryDays.map((day) => (
+                  <option key={day} value={day}>
+                    {day}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Step 2: Select District / Location */}
@@ -726,7 +750,7 @@ const DistrictDeliveryInfo = () => {
                   onChange={(e) => setListDayFilter(e.target.value)}
                   style={{ height: '38px', width: '165px', fontSize: '0.85rem' }}
                 >
-                  <option value="All">All Schedules</option>
+                  <option value="All">All Days</option>
                   {availableSavedDays.map((d) => (
                     <option key={d} value={d}>
                       {d}
