@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext';
 import { SocketProvider } from './context/SocketContext';
+import DashboardLayout from './components/DashboardLayout';
 
 const RELOAD_STORAGE_KEY = 'zudo_chunk_reload_at';
 
@@ -21,23 +22,76 @@ const triggerChunkReload = () => {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('vite:preloadError', (event) => {
-    event.preventDefault();
-    triggerChunkReload();
+    if (triggerChunkReload()) {
+      event.preventDefault();
+    }
   });
 }
 
 const lazyWithRetry = (importer) =>
-  lazy(() =>
-    importer().catch((err) => {
+  lazy(async () => {
+    try {
+      const mod = await importer();
+      if (!mod || !mod.default) {
+        throw new Error('Chunk module resolved without default export');
+      }
+      return mod;
+    } catch (err) {
       if (triggerChunkReload()) {
         return new Promise(() => {});
       }
       throw err;
-    })
-  );
+    }
+  });
+
+class ChunkErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error) {
+    const msg = String(error?.message || '');
+    if (
+      msg.includes('Failed to fetch dynamically imported module') ||
+      msg.includes('Importing a module script failed') ||
+      msg.includes('Chunk module resolved without default export') ||
+      msg.includes("reading 'default'")
+    ) {
+      triggerChunkReload();
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', height: '70vh', width: '100%', justifyContent: 'center', alignItems: 'center', textAlign: 'center', padding: '24px' }}>
+          <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 700, color: 'var(--text-main)' }}>New App Update Available</h2>
+          <p style={{ margin: 0, fontSize: '14px', color: 'var(--text-dim)', maxWidth: '420px' }}>
+            A newer version of the Admin Panel was deployed. Reload the page to fetch the latest assets.
+          </p>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => {
+              try { sessionStorage.removeItem(RELOAD_STORAGE_KEY); } catch {}
+              window.location.reload();
+            }}
+          >
+            Reload Admin Panel
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 const Login = lazyWithRetry(() => import('./pages/Login'));
-const DashboardLayout = lazyWithRetry(() => import('./components/DashboardLayout'));
 const Dashboard = lazyWithRetry(() => import('./pages/Dashboard'));
 const Products = lazyWithRetry(() => import('./pages/Products'));
 const Categories = lazyWithRetry(() => import('./pages/Categories'));
@@ -91,8 +145,9 @@ function App() {
       <SocketProvider>
         <Toaster position="top-right" toastOptions={{ duration: 3000, style: { background: 'var(--card-bg)', color: 'var(--text-main)', border: '1px solid var(--glass-border)', borderRadius: '16px' } }} />
         <Router>
-          <Suspense fallback={<PageLoader />}>
-            <Routes>
+          <ChunkErrorBoundary>
+            <Suspense fallback={<PageLoader />}>
+              <Routes>
               <Route path="/login" element={<Login />} />
               <Route
                 path="/*"
@@ -145,7 +200,8 @@ function App() {
                 }
               />
             </Routes>
-          </Suspense>
+            </Suspense>
+          </ChunkErrorBoundary>
         </Router>
       </SocketProvider>
     </ThemeProvider>
