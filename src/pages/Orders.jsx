@@ -261,29 +261,6 @@ const Orders = () => {
     }
   }, [isMobile, viewMode]);
 
-  useEffect(() => {
-    updateFloatingScrollbar();
-    const rafId = requestAnimationFrame(updateFloatingScrollbar);
-    document.addEventListener('scroll', updateFloatingScrollbar, { passive: true, capture: true });
-    window.addEventListener('resize', updateFloatingScrollbar);
-
-    let resizeObserver = null;
-    if (typeof ResizeObserver !== 'undefined' && tableScrollRef.current) {
-      resizeObserver = new ResizeObserver(updateFloatingScrollbar);
-      resizeObserver.observe(tableScrollRef.current);
-      if (tableScrollRef.current.firstElementChild) {
-        resizeObserver.observe(tableScrollRef.current.firstElementChild);
-      }
-    }
-
-    return () => {
-      cancelAnimationFrame(rafId);
-      document.removeEventListener('scroll', updateFloatingScrollbar, true);
-      window.removeEventListener('resize', updateFloatingScrollbar);
-      if (resizeObserver) resizeObserver.disconnect();
-    };
-  }, [updateFloatingScrollbar, orders, activeTab, activeType, dateFilter, paymentFilter, searchQuery, viewMode, isMobile]);
-
   const handleTableScroll = () => {
     if (tableScrollRef.current) {
       syncAllHorizontalScroll('table', tableScrollRef.current.scrollLeft);
@@ -2188,6 +2165,29 @@ const Orders = () => {
 
     return statusMatch && typeMatch && dateMatch && paymentMatch;
   });
+
+  useEffect(() => {
+    updateFloatingScrollbar();
+    const rafId = requestAnimationFrame(updateFloatingScrollbar);
+    document.addEventListener('scroll', updateFloatingScrollbar, { passive: true, capture: true });
+    window.addEventListener('resize', updateFloatingScrollbar);
+
+    let resizeObserver = null;
+    if (typeof ResizeObserver !== 'undefined' && tableScrollRef.current) {
+      resizeObserver = new ResizeObserver(updateFloatingScrollbar);
+      resizeObserver.observe(tableScrollRef.current);
+      if (tableScrollRef.current.firstElementChild) {
+        resizeObserver.observe(tableScrollRef.current.firstElementChild);
+      }
+    }
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      document.removeEventListener('scroll', updateFloatingScrollbar, true);
+      window.removeEventListener('resize', updateFloatingScrollbar);
+      if (resizeObserver) resizeObserver.disconnect();
+    };
+  }, [updateFloatingScrollbar, loading, orders.length, filteredOrders.length, activeTab, activeType, dateFilter, paymentFilter, viewMode, isMobile]);
 
   if (loading) return (
     <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', height: '60vh', gap: '16px' }}>
