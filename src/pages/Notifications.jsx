@@ -27,6 +27,8 @@ const Notifications = () => {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [resendLoadingId, setResendLoadingId] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deletingNotification, setDeletingNotification] = useState(false);
   const [status, setStatus] = useState({ type: '', message: '' });
   
   // Send Form State
@@ -153,13 +155,26 @@ const Notifications = () => {
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Delete this notification?')) return;
+  const handleDelete = (notificationOrId) => {
+    const target = typeof notificationOrId === 'object'
+      ? notificationOrId
+      : notifications.find(n => n._id === notificationOrId) || { _id: notificationOrId };
+    if (!target?._id) return;
+    setDeleteTarget(target);
+  };
+
+  const confirmDeleteNotification = async () => {
+    if (!deleteTarget?._id || deletingNotification) return;
+    setDeletingNotification(true);
     try {
-      await api.delete(`/notifications/${id}`);
-      setNotifications(prev => prev.filter(n => n._id !== id));
+      await api.delete(`/notifications/${deleteTarget._id}`);
+      setNotifications(prev => prev.filter(n => n._id !== deleteTarget._id));
+      toast.success('Notification deleted successfully!');
+      setDeleteTarget(null);
     } catch (error) {
-      toast.error('Failed to delete notification');
+      toast.error(error?.response?.data?.message || 'Failed to delete notification');
+    } finally {
+      setDeletingNotification(false);
     }
   };
 
@@ -436,7 +451,7 @@ const Notifications = () => {
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleDelete(n._id);
+                                handleDelete(n);
                               }}
                               style={{ color: '#ef4444', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                               title="Delete notification"
@@ -847,6 +862,112 @@ const Notifications = () => {
               <div style={{ fontSize: '12px', color: 'var(--text-dim)', textAlign: 'center', lineHeight: '1.5' }}>
                 Preview how the broadcast title, description, and rich media attachment will appear to targeted <strong>{recipients.find(r => r.value === formData.recipient)?.label}</strong>!
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Custom Delete Notification Confirmation Modal */}
+      {deleteTarget && (
+        <div
+          onClick={() => {
+            if (!deletingNotification) setDeleteTarget(null);
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.72)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1100,
+            padding: '20px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="dropdown-smooth"
+            style={{
+              background: 'var(--bg-sidebar, #ffffff)',
+              padding: '28px',
+              borderRadius: '24px',
+              border: '1px solid var(--glass-border)',
+              width: '420px',
+              maxWidth: '100%',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.28)',
+              textAlign: 'center',
+            }}
+          >
+            <div
+              style={{
+                width: '52px',
+                height: '52px',
+                borderRadius: '26px',
+                background: 'rgba(239, 68, 68, 0.12)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                margin: '0 auto 16px',
+                color: '#ef4444',
+              }}
+            >
+              <Trash2 size={24} />
+            </div>
+            <h3 style={{ fontSize: '19px', fontWeight: 800, color: 'var(--text-main)', margin: '0 0 8px' }}>
+              Confirm Deletion
+            </h3>
+            <p style={{ color: 'var(--text-dim)', fontSize: '14px', marginBottom: '24px', lineHeight: 1.5 }}>
+              Are you sure you want to permanently delete{' '}
+              {deleteTarget.title ? (
+                <strong style={{ color: 'var(--text-main)' }}>"{deleteTarget.title}"</strong>
+              ) : (
+                'this notification'
+              )}
+              ? This action cannot be undone.
+            </p>
+            <div style={{ display: 'flex', gap: '12px' }}>
+              <button
+                type="button"
+                disabled={deletingNotification}
+                onClick={() => setDeleteTarget(null)}
+                style={{
+                  flex: 1,
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: '1px solid var(--glass-border)',
+                  background: 'var(--input-bg)',
+                  color: 'var(--text-main)',
+                  fontWeight: 600,
+                  cursor: deletingNotification ? 'not-allowed' : 'pointer',
+                  opacity: deletingNotification ? 0.6 : 1,
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingNotification}
+                onClick={confirmDeleteNotification}
+                style={{
+                  flex: 1,
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: 'none',
+                  background: '#ef4444',
+                  color: '#ffffff',
+                  fontWeight: 700,
+                  cursor: deletingNotification ? 'not-allowed' : 'pointer',
+                  opacity: deletingNotification ? 0.8 : 1,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                }}
+              >
+                {deletingNotification ? <Loader2 size={16} className="animate-spin" /> : null}
+                {deletingNotification ? 'Deleting...' : 'Delete'}
+              </button>
             </div>
           </div>
         </div>
