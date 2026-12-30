@@ -1,6 +1,6 @@
 import toast from 'react-hot-toast';
 import React, { useState, useEffect } from 'react';
-import { notificationApi as api, getImageUrl } from '../utils/api';
+import { notificationApi as api, clearApiCache, getImageUrl } from '../utils/api';
 import { 
   Bell, 
   Send, 
@@ -29,6 +29,8 @@ const Notifications = () => {
   const [resendLoadingId, setResendLoadingId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deletingNotification, setDeletingNotification] = useState(false);
+  const [deleteAllConfirmOpen, setDeleteAllConfirmOpen] = useState(false);
+  const [deletingAll, setDeletingAll] = useState(false);
   const [status, setStatus] = useState({ type: '', message: '' });
   
   // Send Form State
@@ -175,6 +177,27 @@ const Notifications = () => {
       toast.error(error?.response?.data?.message || 'Failed to delete notification');
     } finally {
       setDeletingNotification(false);
+    }
+  };
+
+  const confirmDeleteAllNotifications = async () => {
+    if (deletingAll) return;
+    setDeletingAll(true);
+    setStatus({ type: '', message: '' });
+    try {
+      const { data } = await api.delete('/notifications/all');
+      clearApiCache('/notifications');
+      setNotifications([]);
+      setDeleteAllConfirmOpen(false);
+      const msg = data?.message || 'All notifications deleted successfully!';
+      setStatus({ type: 'success', message: msg });
+      toast.success(msg);
+    } catch (error) {
+      const msg = error?.response?.data?.message || 'Failed to delete all notifications';
+      setStatus({ type: 'error', message: msg });
+      toast.error(msg);
+    } finally {
+      setDeletingAll(false);
     }
   };
 
@@ -334,10 +357,35 @@ const Notifications = () => {
                 <p style={{ fontSize: '13px', color: 'var(--text-dim)', marginTop: '4px' }}>Latest push dispatches across this tenant environment</p>
               </div>
               
-              <button onClick={() => setActiveTab('send')} className="btn-primary" style={{ padding: '8px 16px', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px' }}>
-                <Plus size={16} />
-                Send Push
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                {notifications.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setDeleteAllConfirmOpen(true)}
+                    style={{
+                      padding: '8px 14px',
+                      borderRadius: '12px',
+                      border: '1px solid rgba(239, 68, 68, 0.3)',
+                      background: 'rgba(239, 68, 68, 0.08)',
+                      color: '#ef4444',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      fontSize: '13px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                    title="Delete all notifications"
+                  >
+                    <Trash2 size={15} />
+                    Delete All
+                  </button>
+                )}
+                <button onClick={() => setActiveTab('send')} className="btn-primary" style={{ padding: '8px 16px', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px' }}>
+                  <Plus size={16} />
+                  Send Push
+                </button>
+              </div>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -967,6 +1015,107 @@ const Notifications = () => {
               >
                 {deletingNotification ? <Loader2 size={16} className="animate-spin" /> : null}
                 {deletingNotification ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Custom Delete All Notifications Confirmation Modal */}
+      {deleteAllConfirmOpen && (
+        <div
+          onClick={() => {
+            if (!deletingAll) setDeleteAllConfirmOpen(false);
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.72)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1100,
+            padding: '20px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="dropdown-smooth"
+            style={{
+              background: 'var(--bg-sidebar, #ffffff)',
+              padding: '28px',
+              borderRadius: '24px',
+              border: '1px solid var(--glass-border)',
+              width: '430px',
+              maxWidth: '100%',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.28)',
+              textAlign: 'center',
+            }}
+          >
+            <div
+              style={{
+                width: '52px',
+                height: '52px',
+                borderRadius: '26px',
+                background: 'rgba(239, 68, 68, 0.12)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                margin: '0 auto 16px',
+                color: '#ef4444',
+              }}
+            >
+              <Trash2 size={24} />
+            </div>
+            <h3 style={{ fontSize: '19px', fontWeight: 800, color: 'var(--text-main)', margin: '0 0 8px' }}>
+              Delete All Notifications
+            </h3>
+            <p style={{ color: 'var(--text-dim)', fontSize: '14px', marginBottom: '24px', lineHeight: 1.55 }}>
+              Are you sure you want to permanently delete all{' '}
+              <strong style={{ color: 'var(--text-main)' }}>{notifications.length}</strong> notification(s) in this view? This action cannot be undone.
+            </p>
+            <div style={{ display: 'flex', gap: '12px' }}>
+              <button
+                type="button"
+                disabled={deletingAll}
+                onClick={() => setDeleteAllConfirmOpen(false)}
+                style={{
+                  flex: 1,
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: '1px solid var(--glass-border)',
+                  background: 'var(--input-bg)',
+                  color: 'var(--text-main)',
+                  fontWeight: 600,
+                  cursor: deletingAll ? 'not-allowed' : 'pointer',
+                  opacity: deletingAll ? 0.6 : 1,
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingAll}
+                onClick={confirmDeleteAllNotifications}
+                style={{
+                  flex: 1,
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: 'none',
+                  background: '#ef4444',
+                  color: '#ffffff',
+                  fontWeight: 700,
+                  cursor: deletingAll ? 'not-allowed' : 'pointer',
+                  opacity: deletingAll ? 0.8 : 1,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                }}
+              >
+                {deletingAll ? <Loader2 size={16} className="animate-spin" /> : null}
+                {deletingAll ? 'Deleting...' : 'Delete All'}
               </button>
             </div>
           </div>
