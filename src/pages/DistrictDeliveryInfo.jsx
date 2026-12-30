@@ -22,10 +22,9 @@ const DistrictDeliveryInfo = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  // Manual Delivery Day text input -> District/Location -> Delivery Info text
+  // Manual Delivery Day text input -> District/Location -> Save
   const [deliveryDayText, setDeliveryDayText] = useState('');
   const [selectedLocationId, setSelectedLocationId] = useState('');
-  const [deliveryInfoText, setDeliveryInfoText] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [editingRecordId, setEditingRecordId] = useState(null);
 
@@ -173,23 +172,20 @@ const DistrictDeliveryInfo = () => {
     if (wasEditing) {
       setDeliveryDayText('');
     }
-    setDeliveryInfoText('');
     setIsActive(true);
   };
 
   const handleClearForm = () => {
     setDeliveryDayText('');
     setSelectedLocationId('');
-    setDeliveryInfoText('');
     setIsActive(true);
     setEditingRecordId(null);
   };
 
   const handleEditRecord = (rec) => {
-    setDeliveryDayText(rec.deliveryDay || '');
+    setDeliveryDayText(rec.deliveryDay || rec.deliveryInfo || '');
     setSelectedLocationId(String(rec.locationId));
     setEditingRecordId(rec._id);
-    setDeliveryInfoText(rec.deliveryInfo || '');
     setIsActive(rec.isActive !== false);
     if (formCardRef.current) {
       formCardRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -207,18 +203,13 @@ const DistrictDeliveryInfo = () => {
       toast.error('Please select a district / location.');
       return;
     }
-    const trimmedInfo = deliveryInfoText.trim();
-    if (!trimmedInfo) {
-      toast.error('Please enter the delivery information text.');
-      return;
-    }
 
     setSaving(true);
     try {
       const payload = {
         deliveryDay: cleanedDay,
         locationId: selectedLocationId,
-        deliveryInfo: trimmedInfo,
+        deliveryInfo: cleanedDay,
         isActive,
       };
 
@@ -233,7 +224,6 @@ const DistrictDeliveryInfo = () => {
       clearApiCache('/district-delivery-info');
       setEditingRecordId(null);
       setDeliveryDayText('');
-      setDeliveryInfoText('');
       setIsActive(true);
       await fetchInitialData(true);
     } catch (error) {
@@ -253,7 +243,6 @@ const DistrictDeliveryInfo = () => {
       if (editingRecordId === id) {
         setEditingRecordId(null);
         setDeliveryDayText('');
-        setDeliveryInfoText('');
         setIsActive(true);
       }
       setDeleteConfirmId(null);
@@ -387,7 +376,7 @@ const DistrictDeliveryInfo = () => {
                   </h2>
                 </div>
 
-                {(deliveryDayText || selectedLocationId || deliveryInfoText || editingRecordId) && (
+                {(deliveryDayText || selectedLocationId || editingRecordId) && (
                   <button
                     type="button"
                     onClick={handleClearForm}
@@ -594,39 +583,39 @@ const DistrictDeliveryInfo = () => {
               )}
             </div>
 
-            {/* Step 3: Delivery Information Input & Save/Update */}
+            {/* Visibility toggle & Save/Update actions once a district is selected */}
             {selectedLocationId && (
               <div
                 style={{
                   paddingTop: '18px',
                   borderTop: '1px solid var(--glass-border)',
                   display: 'flex',
-                  flexDirection: 'column',
-                  gap: '16px',
+                  flexWrap: 'wrap',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '14px',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                  <span
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                  <label
                     style={{
-                      padding: '4px 10px',
-                      borderRadius: '999px',
-                      background: 'var(--primary)',
-                      color: '#fff',
-                      fontSize: '11px',
-                      fontWeight: 800,
-                      letterSpacing: '0.04em',
-                      textTransform: 'uppercase',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      cursor: 'pointer',
+                      fontSize: '0.875rem',
+                      fontWeight: 600,
+                      color: 'var(--text-main)',
                     }}
                   >
-                    Step 3
-                  </span>
-                  <h2 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-                    {editingRecordId ? 'Update' : 'Enter'} Delivery Information —{' '}
-                    <span style={{ color: 'var(--primary)' }}>
-                      {selectedLocationObj?.city || selectedLocationObj?.name}
-                      {normalizedTypedDay ? ` (${normalizedTypedDay})` : ''}
-                    </span>
-                  </h2>
+                    <input
+                      type="checkbox"
+                      checked={isActive}
+                      onChange={(e) => setIsActive(e.target.checked)}
+                      style={{ width: '16px', height: '16px', accentColor: 'var(--primary)' }}
+                    />
+                    Show this delivery information on Customer Website
+                  </label>
                   {editingRecordId ? (
                     <span
                       style={{
@@ -656,82 +645,25 @@ const DistrictDeliveryInfo = () => {
                   ) : null}
                 </div>
 
-                <div>
-                  <label
-                    style={{
-                      display: 'block',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      color: 'var(--text-dim)',
-                      textTransform: 'uppercase',
-                      marginBottom: '8px',
-                    }}
-                  >
-                    Custom Delivery Information *
-                  </label>
-                  <textarea
-                    rows={4}
-                    className="input-field"
-                    value={deliveryInfoText}
-                    onChange={(e) => setDeliveryInfoText(e.target.value)}
-                    placeholder={`e.g. Orders placed for ${selectedLocationObj?.city || 'Coimbatore'} will be delivered on ${normalizedTypedDay || 'Wednesday'}. Please ensure someone is available to receive the order.`}
-                    maxLength={2000}
-                    required
-                    style={{
-                      width: '100%',
-                      resize: 'vertical',
-                      minHeight: '110px',
-                      lineHeight: 1.5,
-                      padding: '14px',
-                    }}
-                  />
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '8px', flexWrap: 'wrap', gap: '12px' }}>
-                    <label
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        cursor: 'pointer',
-                        fontSize: '0.875rem',
-                        fontWeight: 600,
-                        color: 'var(--text-main)',
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={isActive}
-                        onChange={(e) => setIsActive(e.target.checked)}
-                        style={{ width: '16px', height: '16px', accentColor: 'var(--primary)' }}
-                      />
-                      Show this delivery information on Customer Website
-                    </label>
-                    <span style={{ fontSize: '12px', color: 'var(--text-dim)' }}>
-                      {deliveryInfoText.length} / 2000 characters
-                    </span>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="btn-primary"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      padding: '11px 22px',
-                      borderRadius: '12px',
-                      fontWeight: 700,
-                      fontSize: '0.9rem',
-                      cursor: saving ? 'not-allowed' : 'pointer',
-                      opacity: saving ? 0.7 : 1,
-                    }}
-                  >
-                    {saving ? <Loader2 size={17} className="animate-spin" /> : <Save size={17} />}
-                    {editingRecordId ? 'Update Delivery Info' : 'Save Delivery Info'}
-                  </button>
-                </div>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="btn-primary"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '11px 22px',
+                    borderRadius: '12px',
+                    fontWeight: 700,
+                    fontSize: '0.9rem',
+                    cursor: saving ? 'not-allowed' : 'pointer',
+                    opacity: saving ? 0.7 : 1,
+                  }}
+                >
+                  {saving ? <Loader2 size={17} className="animate-spin" /> : <Save size={17} />}
+                  {editingRecordId ? 'Update Delivery Info' : 'Save Delivery Info'}
+                </button>
               </div>
             )}
           </form>
