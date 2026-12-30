@@ -38,6 +38,8 @@ const Banners = () => {
   const [showModal, setShowModal] = useState(false);
   const [editingBanner, setEditingBanner] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [deleteBannerTarget, setDeleteBannerTarget] = useState(null);
+  const [deletingBanner, setDeletingBanner] = useState(false);
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('');
@@ -220,21 +222,29 @@ const Banners = () => {
     }
   };
 
-  const handleDelete = async (banner) => {
-    if (!window.confirm('Are you sure you want to delete this promotional banner?')) return;
+  const handleDelete = (banner) => {
+    setDeleteBannerTarget(banner);
+  };
+
+  const executeDeleteBanner = async () => {
+    if (!deleteBannerTarget || deletingBanner) return;
+    setDeletingBanner(true);
     try {
-      const bannerLoc = (banner.locationId && String(banner.locationId).length === 24)
-        ? banner.locationId
+      const bannerLoc = (deleteBannerTarget.locationId && String(deleteBannerTarget.locationId).length === 24)
+        ? deleteBannerTarget.locationId
         : 'global';
 
-      await api.delete(`/banners/${banner._id}`, {
+      await api.delete(`/banners/${deleteBannerTarget._id}`, {
         headers: { 'x-location': bannerLoc }
       });
-      setBanners(prev => prev.filter(b => b._id !== banner._id));
+      setBanners(prev => prev.filter(b => b._id !== deleteBannerTarget._id));
       toast.success('Banner deleted');
+      setDeleteBannerTarget(null);
     } catch (err) {
       console.error('Delete banner error:', err);
       toast.error(err.response?.data?.message || 'Failed to delete banner');
+    } finally {
+      setDeletingBanner(false);
     }
   };
 
@@ -921,6 +931,102 @@ const Banners = () => {
                   )}
                 </button>
               </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteBannerTarget && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.72)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1100,
+            padding: '20px'
+          }}
+          onClick={() => !deletingBanner && setDeleteBannerTarget(null)}
+        >
+          <div
+            className="dropdown-smooth"
+            style={{
+              background: 'var(--bg-sidebar, #ffffff)',
+              padding: '28px',
+              borderRadius: '24px',
+              border: '1px solid var(--glass-border)',
+              width: '420px',
+              maxWidth: '100%',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.28)',
+              textAlign: 'center'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{
+              width: '56px',
+              height: '56px',
+              borderRadius: '16px',
+              background: 'rgba(239, 68, 68, 0.12)',
+              color: '#ef4444',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              margin: '0 auto 16px'
+            }}>
+              <Trash2 size={26} />
+            </div>
+            <h3 style={{ margin: '0 0 8px', fontSize: '1.2rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+              Delete Promotional Banner?
+            </h3>
+            <p style={{ margin: '0 0 22px', fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              Are you sure you want to delete <strong style={{ color: 'var(--text-primary)' }}>"{deleteBannerTarget.title || 'this promotional banner'}"</strong>? This action cannot be undone.
+            </p>
+            <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+              <button
+                type="button"
+                onClick={() => setDeleteBannerTarget(null)}
+                disabled={deletingBanner}
+                style={{
+                  flex: 1,
+                  padding: '11px 16px',
+                  borderRadius: '12px',
+                  border: '1px solid var(--glass-border)',
+                  background: 'var(--bg-main)',
+                  color: 'var(--text-primary)',
+                  fontWeight: 600,
+                  cursor: deletingBanner ? 'not-allowed' : 'pointer',
+                  fontSize: '0.9rem'
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={executeDeleteBanner}
+                disabled={deletingBanner}
+                style={{
+                  flex: 1,
+                  padding: '11px 16px',
+                  borderRadius: '12px',
+                  border: 'none',
+                  background: '#ef4444',
+                  color: 'white',
+                  fontWeight: 600,
+                  cursor: deletingBanner ? 'not-allowed' : 'pointer',
+                  fontSize: '0.9rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                  opacity: deletingBanner ? 0.75 : 1
+                }}
+              >
+                {deletingBanner ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
+                {deletingBanner ? 'Deleting...' : 'Delete'}
+              </button>
             </div>
           </div>
         </div>

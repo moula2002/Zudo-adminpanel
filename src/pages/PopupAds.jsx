@@ -22,6 +22,8 @@ const PopupAds = () => {
   const [showModal, setShowModal] = useState(false);
   const [editingAd, setEditingAd] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [deleteAdTarget, setDeleteAdTarget] = useState(null);
+  const [deletingAd, setDeletingAd] = useState(false);
   const [imagePreview, setImagePreview] = useState('');
   const [zoomImage, setZoomImage] = useState(null);
   const fileInputRef = useRef(null);
@@ -171,14 +173,26 @@ const PopupAds = () => {
     setShowModal(true);
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this ad?')) return;
+  const handleDelete = (id) => {
+    const targetAd = ads.find((a) => String(a._id) === String(id));
+    setDeleteAdTarget({
+      id,
+      title: targetAd?.title || 'this ad'
+    });
+  };
+
+  const executeDeleteAd = async () => {
+    if (!deleteAdTarget || deletingAd) return;
+    setDeletingAd(true);
     try {
-      await api.delete(`/popup-ads/${id}`);
-      setAds(ads.filter(ad => ad._id !== id));
+      await api.delete(`/popup-ads/${deleteAdTarget.id}`);
+      setAds((prev) => prev.filter((ad) => ad._id !== deleteAdTarget.id));
       toast.success('Ad removed successfully');
+      setDeleteAdTarget(null);
     } catch (err) {
-      toast.error('Failed to delete ad');
+      toast.error(err.response?.data?.message || 'Failed to delete ad');
+    } finally {
+      setDeletingAd(false);
     }
   };
 
@@ -471,6 +485,102 @@ const PopupAds = () => {
                   {submitting ? <Loader2 className="animate-spin" size={16} /> : (editingAd ? 'Update Campaign' : 'Launch Campaign')}
                 </button>
               </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteAdTarget && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.72)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1100,
+            padding: '20px'
+          }}
+          onClick={() => !deletingAd && setDeleteAdTarget(null)}
+        >
+          <div
+            className="dropdown-smooth"
+            style={{
+              background: 'var(--bg-sidebar, #ffffff)',
+              padding: '28px',
+              borderRadius: '24px',
+              border: '1px solid var(--glass-border)',
+              width: '420px',
+              maxWidth: '100%',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.28)',
+              textAlign: 'center'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{
+              width: '56px',
+              height: '56px',
+              borderRadius: '16px',
+              background: 'rgba(239, 68, 68, 0.12)',
+              color: '#ef4444',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              margin: '0 auto 16px'
+            }}>
+              <Trash2 size={26} />
+            </div>
+            <h3 style={{ margin: '0 0 8px', fontSize: '1.2rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+              Delete Popup Ad?
+            </h3>
+            <p style={{ margin: '0 0 22px', fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              Are you sure you want to delete <strong style={{ color: 'var(--text-primary)' }}>"{deleteAdTarget.title}"</strong>? This action cannot be undone.
+            </p>
+            <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+              <button
+                type="button"
+                onClick={() => setDeleteAdTarget(null)}
+                disabled={deletingAd}
+                style={{
+                  flex: 1,
+                  padding: '11px 16px',
+                  borderRadius: '12px',
+                  border: '1px solid var(--glass-border)',
+                  background: 'var(--bg-main)',
+                  color: 'var(--text-primary)',
+                  fontWeight: 600,
+                  cursor: deletingAd ? 'not-allowed' : 'pointer',
+                  fontSize: '0.9rem'
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={executeDeleteAd}
+                disabled={deletingAd}
+                style={{
+                  flex: 1,
+                  padding: '11px 16px',
+                  borderRadius: '12px',
+                  border: 'none',
+                  background: '#ef4444',
+                  color: 'white',
+                  fontWeight: 600,
+                  cursor: deletingAd ? 'not-allowed' : 'pointer',
+                  fontSize: '0.9rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                  opacity: deletingAd ? 0.75 : 1
+                }}
+              >
+                {deletingAd ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
+                {deletingAd ? 'Deleting...' : 'Delete'}
+              </button>
             </div>
           </div>
         </div>
