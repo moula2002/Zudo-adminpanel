@@ -106,6 +106,10 @@ const Coupons = () => {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyData, setHistoryData] = useState(null);
 
+  // Delete Confirmation Modal
+  const [deleteCouponTarget, setDeleteCouponTarget] = useState(null);
+  const [deletingCoupon, setDeletingCoupon] = useState(false);
+
   const fetchCoupons = async (skipCache = false) => {
     setLoading(true);
     try {
@@ -247,21 +251,24 @@ const Coupons = () => {
     }
   };
 
-  const handleDeleteCoupon = async (coupon) => {
-    const usedCount = Number(coupon.usedCount || 0);
-    const confirmMsg = usedCount > 0
-      ? `Delete coupon "${coupon.code}" (${coupon.name})? It has been used ${usedCount} time(s). Existing order records will keep their discount snapshot, and this coupon code will be permanently removed.`
-      : `Delete coupon "${coupon.code}" (${coupon.name})? This cannot be undone.`;
-    if (!window.confirm(confirmMsg)) {
-      return;
-    }
+  const handleDeleteCoupon = (coupon) => {
+    if (!coupon?._id || deletingCoupon) return;
+    setDeleteCouponTarget(coupon);
+  };
+
+  const confirmDeleteCoupon = async () => {
+    if (!deleteCouponTarget?._id || deletingCoupon) return;
+    setDeletingCoupon(true);
     try {
-      await api.delete(`/coupons/${coupon._id}`);
+      await api.delete(`/coupons/${deleteCouponTarget._id}`);
       clearApiCache('/coupons');
-      toast.success(`Coupon "${coupon.code}" deleted`);
+      toast.success(`Coupon "${deleteCouponTarget.code}" deleted`);
+      setDeleteCouponTarget(null);
       await fetchCoupons(true);
     } catch (err) {
       toast.error(err?.response?.data?.message || 'Failed to delete coupon');
+    } finally {
+      setDeletingCoupon(false);
     }
   };
 
@@ -902,6 +909,116 @@ const Coupons = () => {
                   )}
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Custom Delete Coupon Confirmation Modal */}
+      {deleteCouponTarget && (
+        <div
+          onClick={() => {
+            if (!deletingCoupon) setDeleteCouponTarget(null);
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.72)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1100,
+            padding: '20px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="dropdown-smooth"
+            style={{
+              background: 'var(--bg-sidebar, #ffffff)',
+              padding: '28px',
+              borderRadius: '24px',
+              border: '1px solid var(--glass-border)',
+              width: '440px',
+              maxWidth: '100%',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.28)',
+              textAlign: 'center',
+            }}
+          >
+            <div
+              style={{
+                width: '52px',
+                height: '52px',
+                borderRadius: '26px',
+                background: 'rgba(239, 68, 68, 0.12)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                margin: '0 auto 16px',
+                color: '#ef4444',
+              }}
+            >
+              <Trash2 size={24} />
+            </div>
+            <h3 style={{ fontSize: '19px', fontWeight: 800, color: 'var(--text-main)', margin: '0 0 8px' }}>
+              Confirm Coupon Deletion
+            </h3>
+            <p style={{ color: 'var(--text-dim)', fontSize: '14px', marginBottom: '24px', lineHeight: 1.55 }}>
+              {Number(deleteCouponTarget.usedCount || 0) > 0 ? (
+                <>
+                  Delete coupon <strong style={{ color: 'var(--text-main)' }}>"{deleteCouponTarget.code}"</strong> ({deleteCouponTarget.name})? It has been used{' '}
+                  <strong style={{ color: 'var(--text-main)' }}>{Number(deleteCouponTarget.usedCount)}</strong> time(s). Existing order records will keep their discount snapshot, and this coupon code will be permanently removed.
+                </>
+              ) : (
+                <>
+                  Are you sure you want to permanently delete coupon{' '}
+                  <strong style={{ color: 'var(--text-main)' }}>"{deleteCouponTarget.code}"</strong> ({deleteCouponTarget.name})? This cannot be undone.
+                </>
+              )}
+            </p>
+            <div style={{ display: 'flex', gap: '12px' }}>
+              <button
+                type="button"
+                disabled={deletingCoupon}
+                onClick={() => setDeleteCouponTarget(null)}
+                style={{
+                  flex: 1,
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: '1px solid var(--glass-border)',
+                  background: 'var(--input-bg)',
+                  color: 'var(--text-main)',
+                  fontWeight: 600,
+                  cursor: deletingCoupon ? 'not-allowed' : 'pointer',
+                  opacity: deletingCoupon ? 0.6 : 1,
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingCoupon}
+                onClick={confirmDeleteCoupon}
+                style={{
+                  flex: 1,
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: 'none',
+                  background: '#ef4444',
+                  color: '#ffffff',
+                  fontWeight: 700,
+                  cursor: deletingCoupon ? 'not-allowed' : 'pointer',
+                  opacity: deletingCoupon ? 0.8 : 1,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                }}
+              >
+                {deletingCoupon ? <Loader2 size={16} className="animate-spin" /> : null}
+                {deletingCoupon ? 'Deleting...' : 'Delete Coupon'}
+              </button>
             </div>
           </div>
         </div>
