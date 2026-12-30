@@ -72,6 +72,8 @@ const Commissions = () => {
   const [minBillData, setMinBillData] = useState([]);
   const [isGlobalMinBill, setIsGlobalMinBill] = useState(false);
   const [updatingMinBill, setUpdatingMinBill] = useState(false);
+  const [confirmDeleteModal, setConfirmDeleteModal] = useState(null);
+  const [deletingCommission, setDeletingCommission] = useState(false);
 
   const selectedLocationObj = locations.find(l => String(l._id) === String(selectedLocationId)) || null;
   const allPincodeCodes = pincodes.map(p => String(p.code).trim()).filter(Boolean);
@@ -569,13 +571,18 @@ const Commissions = () => {
 
   const handleRemoveRule = (targetRule) => {
     if (!targetRule) return;
-    if (window.confirm(`Are you sure you want to delete the commission rule for "${targetRule.unit}" (${targetRule.pincode})?`)) {
-      setCommissionsList(prev => prev.filter(r =>
-        !(normalizeCommissionUnit(r.unit) === normalizeCommissionUnit(targetRule.unit) &&
-          String(r.pincode || '').trim().toLowerCase() === String(targetRule.pincode || '').trim().toLowerCase())
-      ));
-      toast.success(`Removed "${targetRule.unit}" (${targetRule.pincode}). Click "Save Commission Settings" to apply.`);
-    }
+    setConfirmDeleteModal({
+      title: 'Remove Commission Rule',
+      message: `Are you sure you want to remove the commission rule for "${targetRule.unit}" (${targetRule.pincode})?`,
+      confirmLabel: 'Remove Rule',
+      onConfirm: () => {
+        setCommissionsList(prev => prev.filter(r =>
+          !(normalizeCommissionUnit(r.unit) === normalizeCommissionUnit(targetRule.unit) &&
+            String(r.pincode || '').trim().toLowerCase() === String(targetRule.pincode || '').trim().toLowerCase())
+        ));
+        toast.success(`Removed "${targetRule.unit}" (${targetRule.pincode}). Click "Save Commission Settings" to apply.`);
+      }
+    });
   };
 
   const handleUpdateRule = () => {
@@ -611,16 +618,21 @@ const Commissions = () => {
       targetPinSet.has(String(r.pincode || '').trim())
     );
     if (matches.length === 0) return;
-    if (window.confirm(`Remove "${unitName}" commission rule from ${matches.length} selected pincode(s)?`)) {
-      setCommissionsList(prev => prev.filter(r =>
-        !(normalizeCommissionUnit(r.unit) === normUnit &&
-          targetPinSet.has(String(r.pincode || '').trim()))
-      ));
-      toast.success(`Removed "${unitName}" from ${matches.length} pincode(s). Click "Save Commission Settings" to apply.`);
-    }
+    setConfirmDeleteModal({
+      title: 'Remove Commission Rules',
+      message: `Remove "${unitName}" commission rule from ${matches.length} selected pincode(s)?`,
+      confirmLabel: 'Remove Rules',
+      onConfirm: () => {
+        setCommissionsList(prev => prev.filter(r =>
+          !(normalizeCommissionUnit(r.unit) === normUnit &&
+            targetPinSet.has(String(r.pincode || '').trim()))
+        ));
+        toast.success(`Removed "${unitName}" from ${matches.length} pincode(s). Click "Save Commission Settings" to apply.`);
+      }
+    });
   };
 
-  const handleDeleteAllRules = async () => {
+  const handleDeleteAllRules = () => {
     if (!selectedCategory) return;
     if (!selectedLocationId || modalSelectedPincodes.length === 0) {
       toast.error('Select Location and at least one Pincode.');
@@ -629,60 +641,79 @@ const Commissions = () => {
     const scopeLabel = modalSelectedPincodes.length === 1
       ? `pincode ${modalSelectedPincodes[0]}`
       : `${modalSelectedPincodes.length} selected pincodes`;
-    if (!window.confirm(`Are you sure you want to delete ALL commission rules for "${selectedCategory.name}" across ${scopeLabel}? This cannot be undone.`)) {
-      return;
-    }
-    setSubmitting(true);
-    try {
-      await api.put(
-        `/commissions/category/${selectedCategory._id}`,
-        { locationId: selectedLocationId, pincodes: modalSelectedPincodes, commissions: [] },
-        { headers: { 'x-location': selectedLocationId } }
-      );
-      clearApiCache('/commissions');
-      clearApiCache('/products');
-      setCommissionsList([]);
-      setSelectedCategory(null);
-      toast.success(`All commission rules deleted for "${selectedCategory.name}" (${scopeLabel}).`);
-      await fetchCategories(true);
-    } catch (err) {
-      console.error('Delete all commissions error:', err);
-      toast.error(err?.response?.data?.message || 'Failed to delete commissions.');
-    } finally {
-      setSubmitting(false);
-    }
+
+    setConfirmDeleteModal({
+      title: 'Delete All Commission Rules',
+      message: `Are you sure you want to delete ALL commission rules for "${selectedCategory.name}" across ${scopeLabel}? This cannot be undone.`,
+      confirmLabel: 'Delete All Rules',
+      onConfirm: async () => {
+        setSubmitting(true);
+        try {
+          await api.put(
+            `/commissions/category/${selectedCategory._id}`,
+            { locationId: selectedLocationId, pincodes: modalSelectedPincodes, commissions: [] },
+            { headers: { 'x-location': selectedLocationId } }
+          );
+          clearApiCache('/commissions');
+          clearApiCache('/products');
+          setCommissionsList([]);
+          setSelectedCategory(null);
+          toast.success(`All commission rules deleted for "${selectedCategory.name}" (${scopeLabel}).`);
+          await fetchCategories(true);
+        } catch (err) {
+          console.error('Delete all commissions error:', err);
+          toast.error(err?.response?.data?.message || 'Failed to delete commissions.');
+        } finally {
+          setSubmitting(false);
+        }
+      }
+    });
   };
 
-  const handleDeleteRuleFromCard = async (category, ruleToDelete) => {
+  const handleDeleteRuleFromCard = (category, ruleToDelete) => {
     if (!category || !ruleToDelete) return;
     const targetPin = String(ruleToDelete.pincode || '').trim();
     if (!targetPin) {
       toast.error('Cannot delete rule without a valid pincode.');
       return;
     }
-    if (!window.confirm(`Delete "${ruleToDelete.unit}" (${targetPin}) commission rule from "${category.name}"?`)) {
-      return;
-    }
-    // Keep all OTHER rules belonging strictly to targetPin
-    const updatedForTargetPin = (category.commissions || []).filter(c => {
-      const cPin = String(c.pincode || '').trim();
-      if (cPin !== targetPin) return false;
-      return String(c.unit).toLowerCase() !== String(ruleToDelete.unit).toLowerCase();
+    setConfirmDeleteModal({
+      title: 'Delete Commission Rule',
+      message: `Delete "${ruleToDelete.unit}" (${targetPin}) commission rule from "${category.name}"?`,
+      confirmLabel: 'Delete Rule',
+      onConfirm: async () => {
+        const updatedForTargetPin = (category.commissions || []).filter(c => {
+          const cPin = String(c.pincode || '').trim();
+          if (cPin !== targetPin) return false;
+          return String(c.unit).toLowerCase() !== String(ruleToDelete.unit).toLowerCase();
+        });
+        try {
+          toast.loading(`Deleting ${ruleToDelete.unit} (${targetPin}) commission...`, { id: 'del-comm' });
+          await api.put(
+            `/commissions/category/${category._id}`,
+            { locationId: selectedLocationId, pincode: targetPin, commissions: updatedForTargetPin },
+            { headers: { 'x-location': selectedLocationId } }
+          );
+          clearApiCache('/commissions');
+          clearApiCache('/products');
+          toast.success(`Commission rule for "${ruleToDelete.unit}" (${targetPin}) deleted.`, { id: 'del-comm' });
+          await fetchCategories(true);
+        } catch (err) {
+          console.error('Delete rule error:', err);
+          toast.error(err?.response?.data?.message || 'Failed to delete commission rule.', { id: 'del-comm' });
+        }
+      }
     });
+  };
+
+  const executeConfirmDeleteModal = async () => {
+    if (!confirmDeleteModal?.onConfirm || deletingCommission) return;
+    setDeletingCommission(true);
     try {
-      toast.loading(`Deleting ${ruleToDelete.unit} (${targetPin}) commission...`, { id: 'del-comm' });
-      await api.put(
-        `/commissions/category/${category._id}`,
-        { locationId: selectedLocationId, pincode: targetPin, commissions: updatedForTargetPin },
-        { headers: { 'x-location': selectedLocationId } }
-      );
-      clearApiCache('/commissions');
-      clearApiCache('/products');
-      toast.success(`Commission rule for "${ruleToDelete.unit}" (${targetPin}) deleted.`, { id: 'del-comm' });
-      await fetchCategories(true);
-    } catch (err) {
-      console.error('Delete rule error:', err);
-      toast.error(err?.response?.data?.message || 'Failed to delete commission rule.', { id: 'del-comm' });
+      await confirmDeleteModal.onConfirm();
+      setConfirmDeleteModal(null);
+    } finally {
+      setDeletingCommission(false);
     }
   };
 
@@ -1758,6 +1789,106 @@ const Commissions = () => {
         </div>
         );
       })()}
+
+      {/* Custom Commission Delete Confirmation Pop-Up Modal */}
+      {confirmDeleteModal && (
+        <div
+          onClick={() => {
+            if (!deletingCommission) setConfirmDeleteModal(null);
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.72)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1300,
+            padding: '20px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="dropdown-smooth"
+            style={{
+              background: 'var(--bg-sidebar, #ffffff)',
+              padding: '28px',
+              borderRadius: '24px',
+              border: '1px solid var(--glass-border)',
+              width: '440px',
+              maxWidth: '100%',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.28)',
+              textAlign: 'center',
+            }}
+          >
+            <div
+              style={{
+                width: '52px',
+                height: '52px',
+                borderRadius: '26px',
+                background: 'rgba(239, 68, 68, 0.12)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                margin: '0 auto 16px',
+                color: '#ef4444',
+              }}
+            >
+              <Trash2 size={24} />
+            </div>
+            <h3 style={{ fontSize: '19px', fontWeight: 800, color: 'var(--text-main)', margin: '0 0 8px' }}>
+              {confirmDeleteModal.title || 'Confirm Deletion'}
+            </h3>
+            <p style={{ color: 'var(--text-dim)', fontSize: '14px', marginBottom: '24px', lineHeight: 1.55 }}>
+              {confirmDeleteModal.message}
+            </p>
+            <div style={{ display: 'flex', gap: '12px' }}>
+              <button
+                type="button"
+                disabled={deletingCommission}
+                onClick={() => setConfirmDeleteModal(null)}
+                style={{
+                  flex: 1,
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: '1px solid var(--glass-border)',
+                  background: 'var(--input-bg)',
+                  color: 'var(--text-main)',
+                  fontWeight: 600,
+                  cursor: deletingCommission ? 'not-allowed' : 'pointer',
+                  opacity: deletingCommission ? 0.6 : 1,
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingCommission}
+                onClick={executeConfirmDeleteModal}
+                style={{
+                  flex: 1,
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: 'none',
+                  background: '#ef4444',
+                  color: '#ffffff',
+                  fontWeight: 700,
+                  cursor: deletingCommission ? 'not-allowed' : 'pointer',
+                  opacity: deletingCommission ? 0.8 : 1,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                }}
+              >
+                {deletingCommission ? <Loader2 size={16} className="animate-spin" /> : null}
+                {deletingCommission ? 'Deleting...' : (confirmDeleteModal.confirmLabel || 'Delete')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );
