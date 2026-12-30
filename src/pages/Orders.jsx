@@ -16,6 +16,13 @@ import OrderJourneyTrackingModal from '../components/OrderJourneyTrackingModal';
 import { getOrderJourneyState } from '../utils/locationTracking';
 import { getBangaloreOrderDeliveryInfo } from '../utils/deliverySchedule';
 
+const isRequestCanceled = (error) =>
+  Boolean(
+    error?.code === 'ERR_CANCELED' ||
+    error?.name === 'CanceledError' ||
+    String(error?.message || '').toLowerCase() === 'canceled'
+  );
+
 const getOrderSnbId = (order) =>
   order?.orderRef ||
   order?.invoiceNumber ||
@@ -432,6 +439,7 @@ const Orders = () => {
         }
       }
     } catch (err) {
+      if (isRequestCanceled(err)) return;
       console.error('Failed to fetch driver live location', err);
       const matched = allDrivers.find(d => d._id === driverId) || drivers.find(d => d._id === driverId);
       if (matched?.currentLocation && matched.currentLocation.lat != null) {
@@ -585,6 +593,7 @@ const Orders = () => {
       const { data } = await axios.get('/users');
       setUsers(data);
     } catch (error) {
+      if (isRequestCanceled(error)) return;
       console.error('Error fetching users:', error);
     }
   };
@@ -595,6 +604,7 @@ const Orders = () => {
       const { data } = await axios.get('/sellers', config);
       setSellersList(Array.isArray(data) ? data : []);
     } catch (error) {
+      if (isRequestCanceled(error)) return;
       console.error('Error fetching sellers:', error);
     }
   };
@@ -604,6 +614,7 @@ const Orders = () => {
       const { data } = await axios.get('/categories');
       setCategories(data);
     } catch (error) {
+      if (isRequestCanceled(error)) return;
       console.error('Error fetching categories:', error);
     }
   };
@@ -613,6 +624,7 @@ const Orders = () => {
       const { data } = await axios.get('/products');
       setProducts(data);
     } catch (error) {
+      if (isRequestCanceled(error)) return;
       console.error('Error fetching products:', error);
     }
   };
@@ -623,6 +635,7 @@ const Orders = () => {
       const { data } = await axios.get('/orders/admin/all', config);
       setOrders(Array.isArray(data) ? data : []);
     } catch (error) {
+      if (isRequestCanceled(error)) return;
       console.error('Error fetching orders:', error);
     } finally {
       setLoading(false);
@@ -658,6 +671,7 @@ const Orders = () => {
       setAllDrivers(list);
       setDrivers(list.filter(d => d.status === 'active'));
     } catch (error) {
+      if (isRequestCanceled(error)) return;
       console.error('Error fetching drivers:', error);
     }
   };
@@ -669,6 +683,7 @@ const Orders = () => {
       const b2cTotal = data.filter(t => t.type === 'B2C' || t.type === 'B2C (Driver)').reduce((sum, t) => sum + (t.amount || 0), 0);
       setCashStats({ b2b: b2bTotal, b2c: b2cTotal });
     } catch (err) {
+      if (isRequestCanceled(err)) return;
       console.error('Failed to fetch cash stats', err);
     }
   };
@@ -702,6 +717,7 @@ const Orders = () => {
 
       setCashCollectors(collectors);
     } catch (error) {
+      if (isRequestCanceled(error)) return;
       console.error('Final error in fetchCashCollectors:', error);
     }
   };
