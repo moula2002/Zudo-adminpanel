@@ -163,15 +163,18 @@ const DistrictDeliveryInfo = () => {
 
   const handleSelectLocation = (locId) => {
     const idStr = String(locId);
-    setSelectedLocationId(idStr);
-    if (!editingRecordId && normalizedTypedDay) {
-      const existing = recordByDayAndLocation.get(`${normalizedTypedDay.toLowerCase()}::${idStr}`);
-      if (existing) {
-        setEditingRecordId(existing._id);
-        setDeliveryInfoText(existing.deliveryInfo || '');
-        setIsActive(existing.isActive !== false);
-      }
+    if (idStr === String(selectedLocationId)) {
+      return;
     }
+    const wasEditing = Boolean(editingRecordId);
+    setSelectedLocationId(idStr);
+    // Always clear previous edit state so switching districts never carries over an old record ID
+    setEditingRecordId(null);
+    if (wasEditing) {
+      setDeliveryDayText('');
+    }
+    setDeliveryInfoText('');
+    setIsActive(true);
   };
 
   const handleClearForm = () => {
@@ -219,22 +222,20 @@ const DistrictDeliveryInfo = () => {
         isActive,
       };
 
-      const targetId = editingRecordId || existingRuleForSelection?._id || null;
       let res;
-      if (targetId) {
-        res = await api.put(`/district-delivery-info/${targetId}`, payload);
+      if (editingRecordId) {
+        res = await api.put(`/district-delivery-info/${editingRecordId}`, payload);
       } else {
         res = await api.post('/district-delivery-info', payload);
       }
 
       toast.success(res?.data?.message || 'Delivery information saved successfully.');
       clearApiCache('/district-delivery-info');
+      setEditingRecordId(null);
+      setDeliveryDayText('');
+      setDeliveryInfoText('');
+      setIsActive(true);
       await fetchInitialData(true);
-
-      const savedItem = res?.data?.item;
-      if (savedItem?._id) {
-        setEditingRecordId(savedItem._id);
-      }
     } catch (error) {
       console.error('Error saving district delivery info:', error);
       toast.error(error?.response?.data?.message || 'Failed to save delivery information.');
@@ -251,6 +252,7 @@ const DistrictDeliveryInfo = () => {
       clearApiCache('/district-delivery-info');
       if (editingRecordId === id) {
         setEditingRecordId(null);
+        setDeliveryDayText('');
         setDeliveryInfoText('');
         setIsActive(true);
       }
@@ -619,13 +621,13 @@ const DistrictDeliveryInfo = () => {
                     Step 3
                   </span>
                   <h2 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-                    {editingRecordId || existingRuleForSelection ? 'Update' : 'Enter'} Delivery Information —{' '}
+                    {editingRecordId ? 'Update' : 'Enter'} Delivery Information —{' '}
                     <span style={{ color: 'var(--primary)' }}>
                       {selectedLocationObj?.city || selectedLocationObj?.name}
                       {normalizedTypedDay ? ` (${normalizedTypedDay})` : ''}
                     </span>
                   </h2>
-                  {(editingRecordId || existingRuleForSelection) && (
+                  {editingRecordId ? (
                     <span
                       style={{
                         fontSize: '11px',
@@ -638,7 +640,20 @@ const DistrictDeliveryInfo = () => {
                     >
                       Editing existing record
                     </span>
-                  )}
+                  ) : existingRuleForSelection ? (
+                    <span
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        padding: '3px 10px',
+                        borderRadius: '999px',
+                        background: 'rgba(245, 158, 11, 0.14)',
+                        color: '#d97706',
+                      }}
+                    >
+                      Schedule already saved for this district — use Edit below to update
+                    </span>
+                  ) : null}
                 </div>
 
                 <div>
@@ -714,7 +729,7 @@ const DistrictDeliveryInfo = () => {
                     }}
                   >
                     {saving ? <Loader2 size={17} className="animate-spin" /> : <Save size={17} />}
-                    {editingRecordId || existingRuleForSelection ? 'Update Delivery Info' : 'Save Delivery Info'}
+                    {editingRecordId ? 'Update Delivery Info' : 'Save Delivery Info'}
                   </button>
                 </div>
               </div>
